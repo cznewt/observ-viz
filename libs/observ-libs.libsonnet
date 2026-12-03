@@ -41,6 +41,13 @@
     // cert-manager Certificates / ClusterIssuers / ACME, Platform / Kubernetes
     certManager: import 'libs/cert-manager-observ-lib/main.libsonnet',
   },
+  // system overviews: a block per component (status from alerts and target
+  // health, what it takes in and puts out), linking to the component boards
+  overview: {
+    system: import 'libs/system-overview-lib/main.libsonnet',
+    monitoring: import 'libs/system-overview-lib/monitoring.libsonnet',
+    kubernetes: import 'libs/system-overview-lib/kubernetes.libsonnet',
+  },
   iot: {
     // Home Assistant device/entity telemetry (hass_* from home_assistant_exporter)
     devices: import 'libs/iot-observ-lib/main.libsonnet',

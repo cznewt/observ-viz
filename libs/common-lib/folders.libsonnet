@@ -6,8 +6,9 @@
 //   Platform / Ingress                        ingress controllers, proxies, web servers:
 //                                             ingress-nginx, NGINX, Kong, Caddy, Traefik,
 //                                             Envoy, Apache HTTP Server
-//   Platform / Kubernetes                     cluster, pod, container boards, CoreDNS,
-//                                             cert-manager
+//   Platform / Kubernetes                     the Kubernetes system overview; cluster, pod,
+//                                             container boards, CoreDNS, cert-manager
+//   Platform / Monitoring                     the monitoring overview
 //   Platform / Monitoring / Storage           the telemetry stores: Prometheus, Mimir, Loki,
 //                                             Tempo, Pyroscope
 //   Platform / Monitoring / Collectors        what collects/exports telemetry: Alloy,
