@@ -11,6 +11,10 @@
 //   datasource      Prometheus datasource ('${datasource}')
 //   lokiDatasource  Loki datasource ('${loki_datasource}')
 //   kubeSelector    the pods, as cluster / namespace / pod matchers
+//   logSelector     the log streams, where they differ from kubeSelector
+//   logFilter       a LogQL filter behind that selector: ' | pod=~"$pod"' for a
+//                   Loki that keeps the pod in structured metadata, where a pod
+//                   matcher inside the braces selects nothing
 //   pods, logs      include the Pods + Resources rows / the log rows
 //   gates           { pods, resources, logs }: the hidden presence variable a
 //                   row waits for; a missing key renders that row always
@@ -37,6 +41,8 @@ local logLevelColors = { critical: 'dark-red', fatal: 'dark-red', 'error': 'red'
   signals(cfg)::
     local ksig(name, expr, unit, legend='{{pod}}', desc='') =
       signal.new(name, 'prometheus', cfg.datasource, expr, unit).filteringSelector(cfg.kubeSelector).withLegendFormat(legend).withDescription(desc);
+    local logSelector = if std.objectHas(cfg, 'logSelector') then cfg.logSelector else cfg.kubeSelector;
+    local logFilter = if std.objectHas(cfg, 'logFilter') then cfg.logFilter else '';
     {
       cpu: ksig('CPU usage', 'sum by (pod) (rate(container_cpu_usage_seconds_total{%(queriesSelector)s, container!=""}[$__rate_interval]))', 'short', desc='CPU cores used by all containers of each pod (cAdvisor). Dashed lines are the requests and limits from kube-state-metrics: usage above the request means the pod competes for CPU, usage at the limit means it is being throttled.'),
       cpuRequests: ksig('CPU requests', 'sum by (pod) (kube_pod_container_resource_requests{%(queriesSelector)s, resource="cpu"})', 'short', '{{pod}} requests', desc='CPU requested by the pod containers (what the scheduler reserved).'),
@@ -51,14 +57,14 @@ local logLevelColors = { critical: 'dark-red', fatal: 'dark-red', 'error': 'red'
       netTx: ksig('Network transmitted', 'sum by (pod) (rate(container_network_transmit_bytes_total{%(queriesSelector)s}[$__rate_interval]))', 'Bps', '{{pod}} transmitted', desc='Bytes per second the pod sends over all its interfaces (cAdvisor).'),
       diskRead: ksig('Disk read', 'sum by (pod) (rate(container_fs_reads_bytes_total{%(queriesSelector)s, container!=""}[$__rate_interval]))', 'Bps', '{{pod}} read', desc='Bytes per second the pod containers read from disk (cAdvisor). Dashed is what they write.'),
       diskWrite: ksig('Disk write', 'sum by (pod) (rate(container_fs_writes_bytes_total{%(queriesSelector)s, container!=""}[$__rate_interval]))', 'Bps', '{{pod}} write', desc='Bytes per second the pod containers write to disk (cAdvisor).'),
-      logsVolume: signal.new('Log lines by level', 'loki', cfg.lokiDatasource, 'sum by (detected_level) (count_over_time({%(queriesSelector)s} [$__auto]))', 'short')
-                  .filteringSelector(cfg.kubeSelector).withLegendFormat('{{detected_level}}')
+      logsVolume: signal.new('Log lines by level', 'loki', cfg.lokiDatasource, 'sum by (detected_level) (count_over_time({%(queriesSelector)s}' + logFilter + ' [$__auto]))', 'short')
+                  .filteringSelector(logSelector).withLegendFormat('{{detected_level}}')
                   .withDescription('Log lines of the selected pods per interval, by the level Loki detects. A jump in error or warn lines is often the first sign of trouble.'),
-      logsErrors: signal.new('Error lines by pod', 'loki', cfg.lokiDatasource, 'sum by (pod) (count_over_time({%(queriesSelector)s} | detected_level=~"error|fatal|critical" [$__auto]))', 'short')
-                  .filteringSelector(cfg.kubeSelector).withLegendFormat('{{pod}}')
+      logsErrors: signal.new('Error lines by pod', 'loki', cfg.lokiDatasource, 'sum by (pod) (count_over_time({%(queriesSelector)s}' + logFilter + ' | detected_level=~"error|fatal|critical" [$__auto]))', 'short')
+                  .filteringSelector(logSelector).withLegendFormat('{{pod}}')
                   .withDescription('Error, fatal and critical log lines per pod and interval. One pod far above the others points at that pod, all of them at the service.'),
-      logsPod: signal.new('Pod logs', 'loki', cfg.lokiDatasource, '{%(queriesSelector)s}', 'short')
-               .filteringSelector(cfg.kubeSelector).withDescription('Log lines of the selected pods, from Loki.'),
+      logsPod: signal.new('Pod logs', 'loki', cfg.lokiDatasource, '{%(queriesSelector)s}' + logFilter, 'short')
+               .filteringSelector(logSelector).withDescription('Log lines of the selected pods, from Loki.'),
     },
 
   // one row per pod, like kubectl get pods: an instant query per column,

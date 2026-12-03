@@ -30,6 +30,7 @@ PACKS = [
     "applications.valheim", "applications.minecraft", "applications.minio", "applications.syncthing",
     "networking.pangolin",
     "demos.demoApp",
+    "overview.monitoring", "overview.kubernetes",
     "logs",
 ]
 

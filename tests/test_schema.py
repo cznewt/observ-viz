@@ -66,6 +66,7 @@ LIBS = [
     "cicd.vault",
     "networking.pangolin",
     "demos.demoApp",
+    "overview.monitoring", "overview.kubernetes",
     "base.home", "base.cluster", "base.clusterDetail",
 ]
 

@@ -989,6 +989,7 @@
   }
  },
  "errors": {
+  "overview.system": "RUNTIME ERROR: system-overview-lib: config.components is required",
   "service": "RUNTIME ERROR: service-observ-lib: config.whitebox is required (an observ-lib with new(config))"
  },
  "libs": {
@@ -10305,6 +10306,18 @@
      "n": "namespace_workload_pod:kube_pod_owner:relabel"
     },
     {
+     "e": "max by (cluster, namespace, workload, pod) (label_replace(kube_pod_owner{owner_kind=\"Node\"}, \"workload\", \"$1\", \"pod\", \"(.+)\"))",
+     "n": "namespace_workload_pod:kube_pod_owner:relabel"
+    },
+    {
+     "e": "max by (cluster, namespace, workload, pod) (label_replace(kube_pod_owner{owner_kind=\"\", owner_name=\"\"}, \"workload\", \"$1\", \"pod\", \"(.+)\"))",
+     "n": "namespace_workload_pod:kube_pod_owner:relabel"
+    },
+    {
+     "e": "max by (cluster, namespace, workload, workload_type, pod) (label_replace(label_replace(kube_pod_owner{owner_kind!~\"ReplicaSet|StatefulSet|DaemonSet|Job|Node|\"}, \"workload\", \"$1\", \"owner_name\", \"(.+)\"), \"workload_type\", \"$1\", \"owner_kind\", \"(.+)\"))",
+     "n": "namespace_workload_pod:kube_pod_owner:relabel"
+    },
+    {
      "e": "(sum by (cluster) (rate(apiserver_request_sli_duration_seconds_count{job=~\"integrations/kubernetes/kube-apiserver|apiserver|kube-apiserver\", verb=~\"GET|LIST\", subresource!~\"proxy|attach|log|exec|portforward\"}[5m])) - sum by (cluster) (rate(apiserver_request_sli_duration_seconds_bucket{job=~\"integrations/kubernetes/kube-apiserver|apiserver|kube-apiserver\", verb=~\"GET|LIST\", subresource!~\"proxy|attach|log|exec|portforward\", scope=~\"resource|\", le=~\"1(\\\\.0)?\"}[5m]) or rate(apiserver_request_sli_duration_seconds_bucket{job=~\"integrations/kubernetes/kube-apiserver|apiserver|kube-apiserver\", verb=~\"GET|LIST\", subresource!~\"proxy|attach|log|exec|portforward\", scope=\"namespace\", le=~\"5(\\\\.0)?\"}[5m]) or rate(apiserver_request_sli_duration_seconds_bucket{job=~\"integrations/kubernetes/kube-apiserver|apiserver|kube-apiserver\", verb=~\"GET|LIST\", subresource!~\"proxy|attach|log|exec|portforward\", scope=\"cluster\", le=~\"30(\\\\.0)?\"}[5m]))) + sum by (cluster) (rate(apiserver_request_total{job=~\"integrations/kubernetes/kube-apiserver|apiserver|kube-apiserver\", verb=~\"GET|LIST\", code=~\"5..\"}[5m]) or 0 * rate(apiserver_request_total{job=~\"integrations/kubernetes/kube-apiserver|apiserver|kube-apiserver\", verb=~\"GET|LIST\"}[5m]))",
      "n": "cluster_verb:apiserver_request_sli_bad_events:rate5m"
     },
@@ -17770,6 +17783,38 @@
    ],
    "title": "Wireguard Controller",
    "uid": "network-wireguard--wg-easy",
+   "whitebox": ""
+  },
+  "overview.kubernetes": {
+   "alerts": [],
+   "description": "Kubernetes system overview: a summary of what is wrong, then a block per component with its status (from firing alerts and target health) and what it takes in and puts out, each linking to the component board; the status over time, the pods of the selected components and their logs; the Alerts tab lists what fires.",
+   "folder": [
+    "Platform",
+    "Kubernetes"
+   ],
+   "groups": [],
+   "panels": [],
+   "queries": [],
+   "records": [],
+   "signals": [],
+   "title": "Kubernetes system overview",
+   "uid": "observ-viz-overview-kubernetes",
+   "whitebox": ""
+  },
+  "overview.monitoring": {
+   "alerts": [],
+   "description": "Monitoring overview: a summary of what is wrong, then a block per component with its status (from firing alerts and target health) and what it takes in and puts out, each linking to the component board; the status over time, the pods of the selected components and their logs; the Alerts tab lists what fires.",
+   "folder": [
+    "Platform",
+    "Monitoring"
+   ],
+   "groups": [],
+   "panels": [],
+   "queries": [],
+   "records": [],
+   "signals": [],
+   "title": "Monitoring overview",
+   "uid": "observ-viz-overview-monitoring",
    "whitebox": ""
   },
   "runtimes.beam": {

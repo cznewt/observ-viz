@@ -93,6 +93,23 @@ Kubernetes / Containers / Docker / systemd / Host process / Go runtime /
 Windows / Logs tabs, each gated this way, so the same pack covers a service in
 Kubernetes and the same service on a host.
 
+## System overviews
+
+`libs/system-overview-lib` is not a pack of signals but a board per system: a
+summary of what is wrong, then a tile per component with its status (from its
+firing alerts and the health of its targets), what it takes in and puts out, and
+a link to the component's own board; the status over time, the pods and their
+logs below, and an Alerts tab.
+
+| Library | System |
+| --- | --- |
+| `overview.monitoring` | the monitoring stack: Alloy, Mimir, Loki, Tempo, alerting, Grafana, monitor-tools, and a Telemetry flow row (what each cluster sends, metrics / logs / traces into the stores, what they reject, the largest sources) |
+| `overview.kubernetes` | the Kubernetes control plane: API server, etcd, scheduler, controller manager, CoreDNS, kubelets, kube-proxy |
+| `overview.system` | your own: `components: [...]` is required (the library's README documents a component) |
+
+They render no alerting rules: a component's status reads the alerts the other
+packs define.
+
 ## Analysis methods
 
 `libs/analysis-observ-lib` holds the methods that own no metrics and read
