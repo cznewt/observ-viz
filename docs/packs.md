@@ -107,6 +107,9 @@ logs below, and an Alerts tab.
 | `overview.kubernetes` | the Kubernetes control plane: API server, etcd, scheduler, controller manager, CoreDNS, kubelets, kube-proxy |
 | `overview.system` | your own: `components: [...]` is required (the library's README documents a component) |
 
+Every board has a **System overviews** menu that lists the others, and so does
+the Home dashboard (`base.home`, unless `systemOverviews: false`).
+
 They render no alerting rules: a component's status reads the alerts the other
 packs define.
 

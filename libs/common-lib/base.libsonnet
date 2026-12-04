@@ -51,6 +51,10 @@ local defaults = {
   folder: { uid: 'platform', title: 'Platform' },
   // the Home dashboard sits at the Grafana root (null = no folder)
   homeFolder: null,
+  // Home's "System overviews" menu: a dropdown of the boards tagged
+  // system-overview (the overview.* libraries, libs/system-overview-lib).
+  // false where none are deployed, since the menu would be empty.
+  systemOverviews: true,
   // how many alert rows the state timeline may draw, and therefore how tall
   // its tab is: one row per series, so the two travel together
   alertLimit: 100,
@@ -1086,7 +1090,13 @@ local workloadTable(c) =
         )
         + dashboard.withLinks([
           { title: 'Environment', type: 'dashboards', icon: 'dashboard', url: '', keepTime: true, targetBlank: false, asDropdown: true, includeVars: false, tooltip: 'Environment-level boards', tags: ['env-level'] },
-        ]);
+        ] + (
+          // the overview boards open on their own defaults: their Cluster takes
+          // one cluster, Home's is multi-valued and starts on All
+          if c.systemOverviews then [
+            { title: 'System overviews', type: 'dashboards', icon: 'dashboard', url: '', keepTime: true, targetBlank: false, asDropdown: true, includeVars: false, tooltip: 'A status board per system', tags: ['system-overview'] },
+          ] else []
+        ));
       {
         config: c,
         // expose a dashboards map (uid-keyed) so render-lib can render base boards.

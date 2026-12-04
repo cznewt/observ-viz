@@ -46,6 +46,10 @@ g.libs.overview.kubernetes.new({ defaultCluster: 'prod' })
 Without `defaultCluster` the board opens on All clusters, which mixes them in one
 status; with it, the Cluster variable is a single choice.
 
+The boards carry the tag `system-overview`, and their **System overviews** menu
+lists every board with it. The Home dashboard (`base.home`) has the same menu
+unless its `systemOverviews` is false.
+
 ## Telemetry flow (`overview.monitoring`)
 
 How much telemetry arrives, whichever cluster is picked:
