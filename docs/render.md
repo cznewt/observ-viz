@@ -105,3 +105,8 @@ and `folder`. `base.clusterDetail` needs its `base:cluster_nodes:n` recording
 rule in the ruler, which is what its `$nodecount` variable reads to stretch the
 tables. In monitor-tools the whole set comes from one mixin entry with
 `config.scenario: base`.
+
+Home's top bar has two menus: **Environment** (the boards tagged `env-level`)
+and **System overviews** (the boards tagged `system-overview`, i.e. the
+`overview.*` libraries). Set `systemOverviews: false` where those are not
+deployed, since the menu would be empty.
