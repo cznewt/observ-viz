@@ -9,7 +9,8 @@
 //   rows        rows a preset adds (the monitoring preset's Telemetry flow)
 //   Status over time, then the pods of the selected components (podrows: Pods,
 //               Resources, Logs)
-// The Alerts tab lists what fires, per component and since when.
+// A preset's own tabs (`tabs`) follow Status; the Alerts tab, last, lists what
+// fires, per component and since when.
 //
 // Usage:
 //   g.libs.overview.system.new({ uid, dashboardTitle, components: [...] })
@@ -66,6 +67,11 @@ local get = lib.get;
       rows: [],
       // links in the board header: [{ title, url }]
       links: [],
+      // tabs between Status and Alerts:
+      // [{ title, elements: { name: panel }, rows: [{ title, items: [layout.grid.item(...)], hideHeader? }] }]
+      tabs: [],
+      // board variables after the built-in ones (data sources, cluster, component)
+      variables: [],
     } + config;
     assert std.length(cfg.components) > 0 : 'system-overview-lib: config.components is required';
 
@@ -214,7 +220,7 @@ local get = lib.get;
 
     // pod rows of the selected components
     local withPods = cfg.podNamespaces != '' && std.length([c for c in cs if std.objectHas(c, 'pods')]) > 0;
-    local withLogs = withPods || std.length(cfg.rows) > 0;
+    local withLogs = withPods || std.length(cfg.rows) > 0 || std.length(cfg.tabs) > 0;
     local podSel = std.join(', ', std.filter(function(s) s != '', [clusterSel, 'namespace=~"%s"' % cfg.podNamespaces]));
     local podGroups = if !withPods then [] else podrows.groups({
       datasource: ds,
@@ -236,6 +242,7 @@ local get = lib.get;
       + { ['tile_' + c.key]: tile(c) for c in cs }
       + { ['fig_' + c.key]: figurePanel(c, figs(c)) for c in cs if std.length(figs(c)) > 0 }
       + std.foldl(function(acc, r) acc + r.elements, cfg.rows, {})
+      + std.foldl(function(acc, t) acc + t.elements, cfg.tabs, {})
       + {
         status_timeline: timeline,
         alerts_count: alertsCount,
@@ -280,8 +287,15 @@ local get = lib.get;
       ]
       + [podRow(grp) for grp in podGroups];
 
+    local tabRow(r) =
+      layout.rows.row(r.title, layout.grid.new() + layout.grid.withItems(r.items))
+      + (if get(r, 'hideHeader', false) then { spec+: { hideHeader: true } } else {});
     local tabs = [
       layout.tabs.tab('Status', layout.rows.new() + layout.rows.withRows(statusRows)),
+    ] + [
+      layout.tabs.tab(t.title, layout.rows.new() + layout.rows.withRows([tabRow(r) for r in t.rows]))
+      for t in cfg.tabs
+    ] + [
       // the table and the history show only when there are alerts (Grafana
       // offers that rule on the panels of an auto grid, not on a row)
       layout.tabs.tab('Alerts', layout.rows.new() + layout.rows.withRows([
@@ -336,7 +350,8 @@ local get = lib.get;
              hide: 'dontHide',
              skipUrlSync: false,
            },
-         }] else []);
+         }] else [])
+      + cfg.variables;
 
     local board =
       dashboard.new(cfg.dashboardTitle)

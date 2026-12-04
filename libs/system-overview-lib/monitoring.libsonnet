@@ -3,13 +3,17 @@
 // monitor-tools provisions the boards and rules. Each block shows what the
 // component takes in and puts out, and links to its observ-viz board. The
 // Telemetry flow row shows how much arrives: per sending cluster, per signal
-// (metrics, logs, traces), from which sources, and what the stores reject.
+// (metrics, logs, traces), from which sources, and what the stores reject. The
+// Metrics, Logs, Events and Traces tabs (telemetry.libsonnet) count it per
+// cluster, job, namespace and service, drill into it, and show what each store
+// writes and what is read out of it.
 //
 // Built for the k8s-monitoring chart's Alloy and the single-binary
 // (monolith) Mimir / Loki / Tempo, each in its own namespace; override
 // `namespaces` for another layout, or `components` for another stack. The
-// cluster variable picks the cluster whose components the blocks show; the
-// telemetry flow covers every cluster that sends, whichever is picked.
+// cluster variable picks the cluster whose components the blocks show and the
+// tabs drill into (it lists every cluster that sends metrics); the telemetry
+// flow covers every cluster that sends, whichever is picked.
 //   g.libs.overview.monitoring.new({ defaultCluster: 'prod' })
 local layout = import 'custom/layout.libsonnet';
 local panel = import 'custom/panel.libsonnet';
@@ -27,6 +31,7 @@ local lib = main.lib;
       folderPath: (import 'libs/common-lib/folders.libsonnet').monitoring,
       datasource: '${datasource}',
       lokiDatasource: '${loki_datasource}',
+      tempoDatasource: '${tempo_datasource}',
       clusterLabel: 'cluster',
       defaultCluster: '',
       namespaces: {
@@ -59,6 +64,17 @@ local lib = main.lib;
       stackCluster: '',
       // sources listed in its two rankings
       topSources: 10,
+      // the Metrics, Logs, Events and Traces tabs
+      telemetryTabs: true,
+      // how far back the Logs tab counts: a LogQL range query reads every line
+      logsWindow: '5m',
+      // the Kubernetes events in Loki, and the ones that are warnings
+      eventsSelector: 'source="kubernetes-events"',
+      eventsWarning: 'level="Warning"',
+      // the levels Loki detects in a line (detected_level) that are errors and
+      // warnings; services spell them differently (error, ERROR, err)
+      errorLevels: '(?i)(alert|crit|critical|emerg|emergency|err|error|fatal|panic)',
+      warningLevels: '(?i)(warn|warning)',
     };
     // the maps merge, so a config may name only the keys it changes
     local merged(k) = defaults[k] + lib.get(config, k, {});
@@ -66,6 +82,10 @@ local lib = main.lib;
 
     local cl = cfg.clusterLabel;
     local s = '%s=~"$%s"' % [cl, cl];
+    local tel = (import 'libs/system-overview-lib/telemetry.libsonnet').new(cfg);
+    local tabs = cfg.telemetryTabs;
+    // into a tab of this board, on the cluster of a table row or a bar
+    local toTab(tab, cluster, extra=[]) = tel.here(tab, ['var-%s=%s' % [cl, cluster]] + extra);
     local ns = cfg.namespaces;
     local boards = cfg.boards;
     local at(n) = '%s, namespace="%s"' % [s, n];
@@ -179,7 +199,10 @@ local lib = main.lib;
     // Loki is asked for the last 5 minutes only: a range query would read every
     // line of the time range on each refresh
     local lnow(expr, legend, ref) = query.loki.new(cfg.lokiDatasource, expr) + query.loki.withQueryType('instant') + query.loki.withLegendFormat(legend) + query.withRefId(ref);
-    local boardLink(title, uid) = panel.withLinks([{ title: title + ' board', url: lib.boardUrl(uid, cl) }]);
+    local boardLink(title, uid, tab='') = panel.withLinks(
+      [{ title: title + ' board', url: lib.boardUrl(uid, cl) }]
+      + (if tabs && tab != '' then [{ title: std.asciiUpper(tab[0]) + tab[1:] + ' tab', url: tel.here(tab, ['${%s:queryparam}' % cl]) }] else [])
+    );
     local ov(name, props) = { matcher: { id: 'byName', options: name }, properties: props };
     local colorText(steps) = [
       { id: 'custom.cellOptions', value: { type: 'color-text' } },
@@ -238,9 +261,13 @@ local lib = main.lib;
         ]
         + [
           ov(c.name, [{ id: 'unit', value: c.unit }, { id: 'decimals', value: c.decimals }]
-                     + (if std.objectHas(c, 'steps') then colorText(c.steps) else []))
+                     + (if std.objectHas(c, 'steps') then colorText(c.steps) else [])
+                     + (if tabs && std.count(['Targets up', 'Targets down', 'Samples/s'], c.name) > 0
+                        then [{ id: 'links', value: [{ title: 'Metrics of ${__data.fields.Cluster}', url: toTab('metrics', '${__data.fields.Cluster}', [tel.setAll('job'), tel.setAll('namespace')]) }] }]
+                        else []))
           for c in columns
         ]
+        + (if tabs then [ov('Log lines/s', [{ id: 'links', value: [{ title: 'Logs of ${__data.fields.Cluster}', url: toTab('logs', '${__data.fields.Cluster}', [tel.setAll('job'), tel.setAll('namespace')]) }] }])] else [])
       );
 
     local rejected =
@@ -263,34 +290,36 @@ local lib = main.lib;
       ])
       + panel.withFieldConfigDefaults({ custom: { stacking: { mode: 'normal', group: 'A' }, fillOpacity: 40, gradientMode: 'none', lineWidth: 1 } })
       + panel.withOverrides([dashed('received by Mimir')])
-      + boardLink('Mimir', boards.mimir);
+      + boardLink('Mimir', boards.mimir, 'metrics');
     local logsFlow =
       series('Logs: lines/s', 'short', 'The log lines per second Loki receives. The table above splits them by cluster, the ranking below by service.')
       + panel.withTargets([pq(rate('loki_distributor_lines_received_total', ns.loki, stack), 'received by Loki', 'A')])
-      + boardLink('Loki', boards.loki);
+      + boardLink('Loki', boards.loki, 'logs');
     local tracesFlow =
       series('Traces: spans/s', 'short', 'The spans per second Tempo receives; zero while Tempo runs and nothing sends traces.')
       + panel.withTargets([pq(rateOrZero('tempo_distributor_spans_received_total', ns.tempo, stack), 'received by Tempo', 'A')])
-      + boardLink('Tempo', boards.tempo);
+      + boardLink('Tempo', boards.tempo, 'traces');
 
     // a ranking: one bar per source, largest first. Grafana merges an instant
     // Loki result into one table, so those bars are its rows (`rows`).
-    local ranking(title, description, target, rows=false) =
+    local ranking(title, description, target, rows=false, links=[]) =
       panel.base('bargauge', title)
       + panel.withDescription(description)
       + panel.withTargets([target])
-      + panel.withFieldConfigDefaults({ unit: 'short', decimals: 1, min: 0, color: { mode: 'fixed', fixedColor: 'blue' } })
+      + panel.withFieldConfigDefaults({ unit: 'short', decimals: 1, min: 0, links: if tabs then links else [], color: { mode: 'fixed', fixedColor: 'blue' } })
       + panel.withOptions({ orientation: 'horizontal', displayMode: 'basic', valueMode: 'color', showUnfilled: false, minVizHeight: 8, sizing: 'auto', namePlacement: 'left', reduceOptions: { calcs: ['lastNotNull'], fields: '', values: rows } });
     local metricSources = ranking(
       'Most metrics: samples/s by job',
-      'The scrape jobs that return the most samples per second.',
-      pnow('sort_desc(topk(%d, %s))' % [cfg.topSources, scraped('by (%s, job) ' % cl, any)], '{{%s}} / {{job}}' % cl, 'A')
+      'The scrape jobs that return the most samples per second.' + (if tabs then ' A job opens it in the Metrics tab.' else ''),
+      pnow('sort_desc(topk(%d, %s))' % [cfg.topSources, scraped('by (%s, job) ' % cl, any)], '{{%s}} / {{job}}' % cl, 'A'),
+      links=[{ title: 'Job ${__field.labels.job} in the Metrics tab', url: toTab('metrics', '${__field.labels.%s}' % cl, ['var-job=${__field.labels.job}', tel.setAll('namespace')]) }],
     );
     local logSources = ranking(
       'Most logs: lines/s by service',
-      'The services that log the most lines per second, over the last 5 minutes.',
+      'The services that log the most lines per second, over the last 5 minutes.' + (if tabs then ' A service opens its lines in Logs Drilldown.' else ''),
       lnow('sort_desc(topk(%d, sum by (%s, service_name) (rate({%s=~".+"}[5m]))))' % [cfg.topSources, cl, cl], '{{%s}} / {{service_name}}' % cl, 'A'),
-      rows=true
+      rows=true,
+      links=[{ title: 'Open ${__data.fields.service_name} in Logs Drilldown', url: tel.logsDrilldown('${__data.fields.service_name}', '${__data.fields.%s}' % cl, '=') }],
     );
 
     local telemetryRow = {
@@ -316,7 +345,7 @@ local lib = main.lib;
     };
 
     // what a caller gives itself wins over the preset's
-    local given = { [k]: config[k] for k in ['components', 'rows', 'links', 'description'] if std.objectHas(config, k) };
+    local given = { [k]: config[k] for k in ['components', 'rows', 'tabs', 'links', 'description'] if std.objectHas(config, k) };
 
     main.new(
       {
@@ -327,13 +356,19 @@ local lib = main.lib;
         datasource: cfg.datasource,
         lokiDatasource: cfg.lokiDatasource,
         clusterLabel: cl,
-        // every cluster a part of the stack runs in (the collectors run in all)
-        clusterMetric: 'kube_pod_info{namespace=~"%s"}' % std.join('|', std.sort([ns[k] for k in std.objectFields(ns)])),
+        // with the tabs every cluster that sends metrics, so a click can drill
+        // into any; without, every cluster a part of the stack runs in
+        clusterMetric: if tabs then 'up' else 'kube_pod_info{namespace=~"%s"}' % std.join('|', std.sort([ns[k] for k in std.objectFields(ns)])),
         defaultCluster: cfg.defaultCluster,
         podNamespaces: std.join('|', std.sort([ns[k] for k in std.objectFields(ns)])),
         columns: 4,
         components: components,
         rows: if cfg.telemetry then [telemetryRow] else [],
+        tabs: if tabs then tel.tabs else [],
+        variables: if tabs then tel.variables else [],
+        description: cfg.dashboardTitle + ': the status of the monitoring stack, a block per component (its status from firing alerts and target health, what it takes in and puts out, a link to its board), the telemetry each cluster sends, the status over time and the pods.'
+                     + (if tabs then ' The Metrics, Logs, Events and Traces tabs count the telemetry per cluster, job, namespace and service (a click drills down; Job and Namespace sit in the controls menu) and show what is written into each store and read out of it, by whom, and its disk.' else '')
+                     + ' The Alerts tab lists what fires.',
       }
       + given
     ),
