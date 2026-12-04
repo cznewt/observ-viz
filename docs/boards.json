@@ -17803,7 +17803,7 @@
   },
   "overview.monitoring": {
    "alerts": [],
-   "description": "Monitoring overview: a summary of what is wrong, then a block per component with its status (from firing alerts and target health) and what it takes in and puts out, each linking to the component board; the status over time, the pods of the selected components and their logs; the Alerts tab lists what fires.",
+   "description": "Monitoring overview: the status of the monitoring stack, a block per component (its status from firing alerts and target health, what it takes in and puts out, a link to its board), the telemetry each cluster sends, the status over time and the pods. The Metrics, Logs, Events and Traces tabs count the telemetry per cluster, job, namespace and service (a click drills down; Job and Namespace sit in the controls menu) and show what is written into each store and read out of it, by whom, and its disk. The Alerts tab lists what fires.",
    "folder": [
     "Platform",
     "Monitoring"
