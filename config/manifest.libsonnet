@@ -17,6 +17,7 @@
     'cloudWatch',
     'azureMonitor',
     'googleCloudMonitoring',
+    'sentry',  // grafana-sentry-datasource: issues, events, spans, stats, release health
   ],
 
   // every Grafana core panel plugin (typed builders generated for each)

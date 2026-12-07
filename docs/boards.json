@@ -19818,6 +19818,66 @@
    "uid": "observ-viz-rust",
    "whitebox": ""
   },
+  "sentry": {
+   "alerts": [],
+   "description": "Application errors, issues, performance and release health from Sentry.",
+   "folder": [],
+   "groups": [],
+   "panels": [
+    "crashFree",
+    "errors",
+    "errorsByGroup",
+    "issues",
+    "latestErrors",
+    "sessions",
+    "transactionDuration",
+    "transactions",
+    "usage"
+   ],
+   "queries": [
+    {
+     "e": "{\"environments\":[\"$environment\"],\"metricsField\":\"session.crash_free_rate\",\"metricsQuery\":\"\",\"projectIds\":[\"$project\"],\"queryType\":\"metrics\"}",
+     "n": "crashFree"
+    },
+    {
+     "e": "{\"environments\":[\"$environment\"],\"eventsStatsGroups\":[],\"eventsStatsQuery\":\"event.type:error\",\"eventsStatsYAxis\":[\"count()\"],\"projectIds\":[\"$project\"],\"queryType\":\"eventsStats\"}",
+     "n": "errors"
+    },
+    {
+     "e": "{\"environments\":[\"$environment\"],\"eventsStatsGroups\":[\"project\"],\"eventsStatsLimit\":10,\"eventsStatsQuery\":\"event.type:error\",\"eventsStatsSort\":\"-count()\",\"eventsStatsYAxis\":[\"count()\"],\"projectIds\":[\"$project\"],\"queryType\":\"eventsStats\"}",
+     "n": "errorsByGroup"
+    },
+    {
+     "e": "{\"environments\":[\"$environment\"],\"issuesLimit\":50,\"issuesQuery\":\"is:unresolved\",\"issuesSort\":\"freq\",\"projectIds\":[\"$project\"],\"queryType\":\"issues\"}",
+     "n": "issues"
+    },
+    {
+     "e": "{\"environments\":[\"$environment\"],\"eventsFields\":[\"title\",\"project\",\"level\",\"count()\",\"last_seen()\"],\"eventsLimit\":50,\"eventsQuery\":\"event.type:error\",\"eventsSort\":\"last_seen()\",\"eventsSortDirection\":\"desc\",\"projectIds\":[\"$project\"],\"queryType\":\"events\"}",
+     "n": "latestErrors"
+    },
+    {
+     "e": "{\"environments\":[\"$environment\"],\"metricsField\":\"session.all\",\"metricsGroupBy\":\"session.status\",\"metricsQuery\":\"\",\"projectIds\":[\"$project\"],\"queryType\":\"metrics\"}",
+     "n": "sessions"
+    },
+    {
+     "e": "{\"environments\":[\"$environment\"],\"eventsStatsGroups\":[],\"eventsStatsQuery\":\"event.type:transaction\",\"eventsStatsYAxis\":[\"p50(transaction.duration)\",\"p95(transaction.duration)\"],\"projectIds\":[\"$project\"],\"queryType\":\"eventsStats\"}",
+     "n": "transactionDuration"
+    },
+    {
+     "e": "{\"environments\":[\"$environment\"],\"eventsFields\":[\"transaction\",\"project\",\"count()\",\"p95(transaction.duration)\",\"failure_rate()\"],\"eventsLimit\":50,\"eventsQuery\":\"event.type:transaction\",\"eventsSort\":\"count()\",\"eventsSortDirection\":\"desc\",\"projectIds\":[\"$project\"],\"queryType\":\"events\"}",
+     "n": "transactions"
+    },
+    {
+     "e": "{\"projectIds\":[\"$project\"],\"queryType\":\"statsV2\",\"statsCategory\":[\"error\",\"transaction\"],\"statsFields\":[\"sum(quantity)\"],\"statsGroupBy\":[\"outcome\",\"category\"],\"statsInterval\":\"1h\",\"statsOutcome\":[],\"statsReason\":[]}",
+     "n": "usage"
+    }
+   ],
+   "records": [],
+   "signals": [],
+   "title": "Sentry",
+   "uid": "observ-viz-sentry",
+   "whitebox": ""
+  },
   "services.alertHandler": {
    "alerts": [
     {

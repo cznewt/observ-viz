@@ -216,6 +216,7 @@ five requests a second and one doing five thousand.
 | `runtimes` | `golang`, `jvm`, `python`, `dotnet`, `nodejs` |
 | `infra` | `prometheus` |
 | _cross-cutting_ | `alerts` (alerts-observ-lib), `logs` (logs-lib) — signals + annotations + reusable panels, built on common-lib |
+| _Sentry_ | `sentry` (sentry-lib) — errors, issues, events, performance, release health and usage from the Sentry datasource |
 
 ## Adding a pack
 

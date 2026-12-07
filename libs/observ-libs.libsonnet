@@ -175,4 +175,6 @@
   // Backstage catalog context through the Infinity datasource (alias of cicd.backstage)
   backstage: import 'libs/backstage-observ-lib/main.libsonnet',
   logs: import 'libs/logs-lib/main.libsonnet',
+  // Sentry errors, issues, performance and release health (grafana-sentry-datasource)
+  sentry: import 'libs/sentry-lib/main.libsonnet',
 }

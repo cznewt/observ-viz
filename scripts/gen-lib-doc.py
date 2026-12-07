@@ -79,9 +79,10 @@ local ann(r, k) = std.get(std.get(r, 'annotations', {{}}), k, '');
     e: sig(k).asTarget().spec.query.spec.expr,
     re: sig(k).asRecordingRule('_', '', '5m').expr,
   }} for k in std.objectFields(l.signals)],
-  // libs without signals (logs) expose their panel queries instead
+  // libs without signals (logs, sentry) expose their panel queries instead: the
+  // expression, or the whole query where the datasource has none (Sentry)
   queries: if std.objectHas(l, 'signals') || !std.objectHas(l, 'queries') then [] else
-    [{{ n: k, e: std.get(std.get(std.get(std.get(l.queries[k], 'spec', {{}}), 'query', {{}}), 'spec', {{}}), 'expr', '') }} for k in std.objectFields(l.queries)],
+    [{{ n: k, e: local s = std.get(std.get(std.get(l.queries[k], 'spec', {{}}), 'query', {{}}), 'spec', {{}}); std.get(s, 'expr', std.manifestJsonMinified(s)) }} for k in std.objectFields(l.queries)],
   groups: [{{ t: g.title, els: std.objectFields(g.elements) }} for g in std.get(l.grafana, 'groups', [])],
   panels: if std.objectHas(l.grafana, 'groups') || !std.objectHas(l.grafana, 'panels') then [] else std.objectFields(l.grafana.panels),
   // u the rule's runbook_url (a written runbook, else the alert's page on the

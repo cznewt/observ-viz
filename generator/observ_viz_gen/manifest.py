@@ -117,6 +117,62 @@ QUERY_LOKI_FIELDS = [
           comment="Sort direction."),
 ]
 
+# Sentry (grafana-sentry-datasource): one flat query model for every query type
+# (grafana/sentry-datasource src/types.ts, pkg/query/model.go). The setters say
+# which query types read them; enums are the values the plugin's editor offers.
+QUERY_SENTRY_FIELDS = [
+    Field("QueryType", "string",
+          enums=["issues", "events", "spans", "eventsStats", "spansStats", "metrics", "statsV2"],
+          comment="Sentry query type."),
+    Field("ProjectIds", "array",
+          comment="Project ids, or a variable like \"$project\"; empty = every project."),
+    Field("Environments", "array",
+          comment="Environments, or a variable like \"$environment\"; empty = every environment."),
+    Field("IssuesQuery", "string", comment="Issue search, e.g. \"is:unresolved\" (issues)."),
+    Field("IssuesSort", "string", enums=["inbox", "new", "date", "priority", "freq", "user"],
+          comment="Issue order (issues)."),
+    Field("IssuesLimit", "integer", comment="Max issues (issues)."),
+    Field("EventsQuery", "string", comment="Event search, e.g. \"event.type:error\" (events, spans)."),
+    Field("EventsFields", "array",
+          comment="Columns, e.g. [\"title\", \"count()\"] (events, spans)."),
+    Field("EventsSort", "string", enums=["last_seen()", "count()", "epm()", "failure_rate()", "level"],
+          comment="Sort column, one of the fields (events, spans)."),
+    Field("EventsSortDirection", "string", enums=["asc", "desc"],
+          comment="Sort direction (events, spans)."),
+    Field("EventsLimit", "integer", comment="Max rows (events, spans)."),
+    Field("EventsStatsQuery", "string",
+          comment="Event search (eventsStats, spansStats)."),
+    Field("EventsStatsYAxis", "array",
+          comment="Aggregates to plot, e.g. [\"count()\"] (eventsStats, spansStats)."),
+    Field("EventsStatsGroups", "array",
+          comment="Group-by columns, e.g. [\"project\"] (eventsStats, spansStats)."),
+    Field("EventsStatsSort", "string",
+          comment="Order of the groups, e.g. \"-count()\" (eventsStats, spansStats)."),
+    Field("EventsStatsLimit", "integer", comment="Max groups (eventsStats, spansStats)."),
+    Field("MetricsField", "string",
+          enums=["session.all", "session.healthy", "session.healthy_user", "session.errored",
+                 "session.errored_user", "session.abnormal", "session.abnormal_user",
+                 "session.crashed", "session.crashed_user", "session.crash_rate",
+                 "session.crash_user_rate", "session.crash_free_rate",
+                 "session.crash_free_user_rate", "session.anr_rate",
+                 "session.foreground_anr_rate", "count_unique(sentry.sessions.user)"],
+          comment="Release-health field (metrics)."),
+    Field("MetricsQuery", "string", comment="Session search, e.g. \"release:1.2.3\" (metrics)."),
+    Field("MetricsGroupBy", "string", enums=["environment", "project", "session.status", "release"],
+          comment="Group by (metrics)."),
+    Field("MetricsSort", "string", comment="Order by a release-health field or \"release\" (metrics)."),
+    Field("MetricsOrder", "string", enums=["asc", "desc"], comment="Sort direction (metrics)."),
+    Field("MetricsLimit", "integer", comment="Max groups (metrics)."),
+    Field("StatsCategory", "array",
+          comment="Categories: transaction, error, attachment, default, session, security (statsV2)."),
+    Field("StatsFields", "array", comment="\"sum(quantity)\" and/or \"sum(times_seen)\" (statsV2)."),
+    Field("StatsGroupBy", "array", comment="Any of outcome, reason, category (statsV2)."),
+    Field("StatsInterval", "string", comment="Bucket size, e.g. \"1h\" (statsV2)."),
+    Field("StatsOutcome", "array",
+          comment="accepted, filtered, invalid, rate_limited, client_discard, abuse; empty = all (statsV2)."),
+    Field("StatsReason", "array", comment="Outcome reasons; empty = all (statsV2)."),
+]
+
 
 # ---------------------------------------------------------------------------
 # Compact variable file (variable/main.libsonnet).
@@ -404,4 +460,5 @@ PANEL_MAIN_IMPORTS = [
 QUERY_MAIN_IMPORTS = [
     ("prometheus", "gen/observ-viz-v2beta1/query/prometheus.libsonnet"),
     ("loki", "gen/observ-viz-v2beta1/query/loki.libsonnet"),
+    ("sentry", "gen/observ-viz-v2beta1/query/sentry.libsonnet"),
 ]

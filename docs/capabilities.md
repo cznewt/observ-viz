@@ -8,6 +8,7 @@ once and *layouts* reference them by name.
 - Native **v2** dashboards — no grafonnet runtime; `gen/` (generated) + `custom/` (veneer) split.
 - **All 25 panel types** as typed builders + generic `g.panel.base(kind)` for anything new.
 - **All datasource query families** — prometheus, loki, sql, influxdb, elasticsearch, tempo, … + generic `g.query.base(kind, spec)`.
+- **Sentry** (`grafana-sentry-datasource`) — `g.query.sentry` builders for issues, events, spans, event and span stats, release health and the organization's usage, project / environment / team variables, and a ready board (`g.libs.sentry`).
 - **4 layout kinds** — Grid, Rows, AutoGrid, Tabs (nestable, reference elements by name).
 - v2 **variables** (8 kinds), **annotations**, time settings, links.
 - Output: **`toResource()`** (full k8s envelope) / **`toSpec()`** (bare spec).

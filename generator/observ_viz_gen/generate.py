@@ -48,6 +48,7 @@ def _files() -> Dict[str, List[Tuple[str, Callable[[], str]]]]:
             (f"{V2}/query/main.libsonnet", emit.emit_query_main),
             (f"{V2}/query/prometheus.libsonnet", emit.emit_query_prometheus),
             (f"{V2}/query/loki.libsonnet", emit.emit_query_loki),
+            (f"{V2}/query/sentry.libsonnet", emit.emit_query_sentry),
         ],
         "versions": [(f"{V2}/_versions.libsonnet", emit.emit_versions)],
         # NEW schema-driven kinds (emitted FROM the JSON schema, not the manifest).

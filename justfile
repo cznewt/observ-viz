@@ -42,6 +42,10 @@ schema:
 vars:
     python3 tests/test_vars.py
 
+# the Sentry builders, variables and board against the plugin's query model
+sentry:
+    python3 tests/test_sentry.py
+
 # regenerate docs/panels.md from the chart definitions
 docs-panels:
     python3 scripts/gen-panel-docs.py
@@ -90,7 +94,7 @@ docs-boards:
     python3 scripts/gen-lib-doc.py
 
 # full local test suite
-test: compile packs panels schema vars gen-check
+test: compile packs panels schema vars sentry gen-check
 
 # format all jsonnet (docker)
 fmt:
