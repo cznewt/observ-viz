@@ -109,11 +109,11 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
         height: 8,
         elements: {
           a_status: signals.byStatus.asTimeSeries('Requests/s by status'),
-          b_errors: signals.errorRatio.asTimeSeries('Error ratio against its last hour')
-                    + panel.withTargetsMixin([signals.errorRatioMedian.asTarget()]),
+          b_errorRatio: signals.errorRatio.asTimeSeries('Error ratio against its last hour')
+                        + panel.withTargetsMixin([signals.errorRatioMedian.asTarget()]),
           c_duration: signals.p50.asTimeSeries('Duration p50 / p95 / p99')
                       + panel.withTargetsMixin([signals.p95.asTarget(), signals.p99.asTarget()]),
-          d_active: signals.active.asTimeSeries('Active requests'),
+          d_activeRequests: signals.active.asTimeSeries('Active requests'),
         },
       },
       {

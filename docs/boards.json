@@ -2446,7 +2446,7 @@
       "a_size",
       "b_objects",
       "c_requests",
-      "d_traffic"
+      "d_bucketTraffic"
      ],
      "t": "Bucket activity"
     },
@@ -6136,9 +6136,9 @@
     {
      "els": [
       "a_status",
-      "b_errors",
+      "b_errorRatio",
       "c_duration",
-      "d_active"
+      "d_activeRequests"
      ],
      "t": "Rate, errors, duration"
     },
@@ -43688,7 +43688,7 @@
       "a_temp",
       "b_cpu",
       "c_load",
-      "d_mem",
+      "d_memByHost",
       "e_disk",
       "f_uptime"
      ],

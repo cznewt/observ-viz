@@ -51,12 +51,6 @@ KNOWN_ROW_CLASHES = {
     "cicd.argocd",
 }
 
-# Packs where two groups still use one element name for different panels, so
-# one tab shows the other tab's panel: proxmox's Overview "Memory used" stat,
-# minio's "Bucket traffic", demoApp's Overview "Error ratio" and "Active
-# requests" stats. A pack fixed here must leave this list, or the run fails.
-KNOWN_ELEMENT_CLASHES = {"system.proxmox", "applications.minio", "demos.demoApp"}
-
 
 AGG_BY = re.compile(r"\b(?:sum|max|min|avg|count|stddev|stdvar|group)\s*by\s*\(([^)]*)\)\s*\(")
 ROW_JOIN = re.compile(r'^label_join\((.*), "__row__", "/", (.*)\)$', re.S)
@@ -130,10 +124,7 @@ def main():
             assert not commas, "a rule with a comma after an empty selector: " + commas[0][:80]
             # the groups' elements merge into one map: a name two groups use for
             # different panels keeps only one of them, and the other tab shows it
-            if p in KNOWN_ELEMENT_CLASHES:
-                assert out["clash"], "element names are unique now; drop it from KNOWN_ELEMENT_CLASHES"
-            else:
-                assert not out["clash"], "element names used by two groups for different panels: " + ", ".join(out["clash"][:5])
+            assert not out["clash"], "element names used by two groups for different panels: " + ", ".join(out["clash"][:5])
             assert d["kind"] == "Dashboard"
             assert d["spec"]["elements"], "no elements"
             clashes = instance_row_clashes(d)
@@ -141,7 +132,7 @@ def main():
                 assert clashes, "Instances rows are unique now; drop it from KNOWN_ROW_CLASHES"
             else:
                 assert not clashes, "Instances rows not unique: " + "; ".join(clashes)
-            known = (" (known Instances row clash)" if clashes else "") + (" (known element name clash)" if out["clash"] else "")
+            known = " (known Instances row clash)" if clashes else ""
             print(f"  OK   {p}: {len(d['spec']['elements'])} elements{known}")
         except Exception as exc:  # noqa: BLE001
             fail += 1
