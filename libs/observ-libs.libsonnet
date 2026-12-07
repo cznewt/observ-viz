@@ -177,4 +177,9 @@
   logs: import 'libs/logs-lib/main.libsonnet',
   // Sentry errors, issues, performance and release health (grafana-sentry-datasource)
   sentry: import 'libs/sentry-lib/main.libsonnet',
+  // message brokers and event streaming, Platform / Message Bus: Kafka run by
+  // Strimzi (brokers, KRaft quorum, consumer lag, operators)
+  messageBus: {
+    strimzi: import 'libs/strimzi-observ-lib/main.libsonnet',
+  },
 }

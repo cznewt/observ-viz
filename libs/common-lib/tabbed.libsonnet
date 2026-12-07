@@ -97,7 +97,9 @@ local grid = import 'custom/util/grid.libsonnet';
       local r = opt('rowLabels', []);
       if std.length(r) > 0 then r else [instanceLabel];
     local rowField = '__row__';
-    local rowTitle = std.join(' / ', [cap(l) for l in rowLabels]);
+    // the column title: config.varTitles[<label>] where a pack names it, as for its variables
+    local varTitles = opt('varTitles', {});
+    local rowTitle = std.join(' / ', [if std.objectHas(varTitles, l) then varTitles[l] else cap(l) for l in rowLabels]);
     // columns: config.overviewSignals, else the first signal group's signals -
     // a pack's first group is its summary, which beats four signals picked
     // alphabetically out of the whole set.

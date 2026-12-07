@@ -11331,6 +11331,1648 @@
    "uid": "observ-viz-logs",
    "whitebox": ""
   },
+  "messageBus.strimzi.consumerLag": {
+   "alerts": [
+    {
+     "d": "Kafka Exporter {{ $labels.pod }} in {{ $labels.namespace }} has stopped answering: consumer lag and topic offsets of its Kafka cluster are not monitored.",
+     "e": "(up == 0) and on (job, instance) (max_over_time(kafka_brokers[1d]))",
+     "f": "10m",
+     "n": "StrimziKafkaExporterDown",
+     "rb": "### Meaning\n\nThe Kafka Exporter does not answer its metrics scrape.\n\nKafka Exporter {{ $labels.pod }} in {{ $labels.namespace }} has stopped answering: consumer lag and topic offsets of its Kafka cluster are not monitored.\n\nIt fires when the expression below holds for 10m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(up == 0) and on (job, instance) (max_over_time(kafka_brokers[1d]))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "The Kafka Exporter does not answer its metrics scrape.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkaexporterdown/"
+    },
+    {
+     "d": "Consumer group {{ $labels.consumergroup }} is {{ $value }} messages behind on topic {{ $labels.topic }} (Kafka {{ $labels.strimzi_io_cluster }}), and the lag keeps growing: its consumers are too slow, stuck or gone.",
+     "e": "sum by (namespace, strimzi_io_cluster, consumergroup, topic) (kafka_consumergroup_lag) > 1000 and sum by (namespace, strimzi_io_cluster, consumergroup, topic) (delta(kafka_consumergroup_lag[15m])) > 0",
+     "f": "15m",
+     "n": "StrimziConsumerGroupLagGrowing",
+     "rb": "### Meaning\n\nA Kafka consumer group falls behind.\n\nConsumer group {{ $labels.consumergroup }} is {{ $value }} messages behind on topic {{ $labels.topic }} (Kafka {{ $labels.strimzi_io_cluster }}), and the lag keeps growing: its consumers are too slow, stuck or gone.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nsum by (namespace, strimzi_io_cluster, consumergroup, topic) (kafka_consumergroup_lag) > 1000 and sum by (namespace, strimzi_io_cluster, consumergroup, topic) (delta(kafka_consumergroup_lag[15m])) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Kafka consumer group falls behind.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimziconsumergrouplaggrowing/"
+    }
+   ],
+   "description": "Topics and consumer groups of Kafka clusters Strimzi runs, from its Kafka Exporter: lag, consumption and production per group and topic, the time a group needs to catch up, and replicas, in-sync replicas and leaders per topic.",
+   "folder": [
+    "Platform",
+    "Message Bus"
+   ],
+   "groups": [
+    {
+     "els": [
+      "a_brokers",
+      "b_topics",
+      "c_partitions",
+      "d_under",
+      "e_preferred",
+      "f_groups",
+      "g_lag"
+     ],
+     "t": "Overview"
+    },
+    {
+     "els": [
+      "a_lag",
+      "b_consumed",
+      "c_catchUp",
+      "d_members",
+      "e_partitions"
+     ],
+     "t": "Consumer groups"
+    },
+    {
+     "els": [
+      "a_produced",
+      "b_retained",
+      "c_replicas",
+      "d_underByTopic",
+      "e_preferredByTopic",
+      "f_partitionsByTopic"
+     ],
+     "t": "Topics"
+    }
+   ],
+   "panels": [],
+   "queries": [],
+   "records": [],
+   "signals": [
+    {
+     "d": "",
+     "e": "max(kafka_brokers{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "brokers",
+     "re": "max(kafka_brokers{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "t": "Brokers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (consumergroup, topic) (kafka_consumergroup_lag{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", consumergroup=~\"$consumergroup\", topic=~\"$topic\"}) / (sum by (consumergroup, topic) (rate(kafka_consumergroup_current_offset{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", consumergroup=~\"$consumergroup\", topic=~\"$topic\"}[$__rate_interval])) > 0)",
+     "k": "prometheus",
+     "n": "catchUp",
+     "re": "sum by (consumergroup, topic) (kafka_consumergroup_lag) / (sum by (consumergroup, topic) (rate(kafka_consumergroup_current_offset[5m])) > 0)",
+     "t": "Time to catch up",
+     "u": "s"
+    },
+    {
+     "d": "",
+     "e": "sum by (consumergroup, topic) (rate(kafka_consumergroup_current_offset{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", consumergroup=~\"$consumergroup\", topic=~\"$topic\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "consumed",
+     "re": "sum by (consumergroup, topic) (rate(kafka_consumergroup_current_offset[5m]))",
+     "t": "Consumed",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "count(count by (consumergroup) (kafka_consumergroup_lag{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", consumergroup=~\"$consumergroup\", topic=~\"$topic\"}))",
+     "k": "prometheus",
+     "n": "groups",
+     "re": "count(count by (consumergroup) (kafka_consumergroup_lag))",
+     "t": "Consumer groups",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (kafka_topic_partition_in_sync_replica{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "inSync",
+     "re": "sum by (topic) (kafka_topic_partition_in_sync_replica)",
+     "t": "In-sync replicas",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (consumergroup, topic) (kafka_consumergroup_lag{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", consumergroup=~\"$consumergroup\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "lag",
+     "re": "sum by (consumergroup, topic) (kafka_consumergroup_lag)",
+     "t": "Lag",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (consumergroup, topic, partition) (kafka_consumergroup_lag{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", consumergroup=~\"$consumergroup\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "lagByPartition",
+     "re": "sum by (consumergroup, topic, partition) (kafka_consumergroup_lag)",
+     "t": "Lag by partition",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (consumergroup) (kafka_consumergroup_members{consumergroup=~\"$consumergroup\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "members",
+     "re": "sum by (consumergroup) (kafka_consumergroup_members{consumergroup=~\"$consumergroup\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "t": "Members",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(1 - kafka_topic_partition_leader_is_preferred{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "notPreferred",
+     "re": "sum(1 - kafka_topic_partition_leader_is_preferred)",
+     "t": "Not on preferred leader",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (1 - kafka_topic_partition_leader_is_preferred{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "notPreferredByTopic",
+     "re": "sum by (topic) (1 - kafka_topic_partition_leader_is_preferred)",
+     "t": "Not on preferred leader",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(kafka_topic_partitions{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "partitions",
+     "re": "sum(kafka_topic_partitions)",
+     "t": "Partitions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (kafka_topic_partitions{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "partitionsByTopic",
+     "re": "sum by (topic) (kafka_topic_partitions)",
+     "t": "Partitions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (rate(kafka_topic_partition_current_offset{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "produced",
+     "re": "sum by (topic) (rate(kafka_topic_partition_current_offset[5m]))",
+     "t": "Produced",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (kafka_topic_partition_replicas{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "replicas",
+     "re": "sum by (topic) (kafka_topic_partition_replicas)",
+     "t": "Replicas",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (kafka_topic_partition_current_offset{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"} - kafka_topic_partition_oldest_offset{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "retained",
+     "re": "sum by (topic) (kafka_topic_partition_current_offset - kafka_topic_partition_oldest_offset)",
+     "t": "Messages retained",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "count(kafka_topic_partitions{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "topics",
+     "re": "count(kafka_topic_partitions)",
+     "t": "Topics",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(kafka_consumergroup_lag{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", consumergroup=~\"$consumergroup\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "totalLag",
+     "re": "sum(kafka_consumergroup_lag)",
+     "t": "Total lag",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(kafka_topic_partition_under_replicated_partition{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "underReplicated",
+     "re": "sum(kafka_topic_partition_under_replicated_partition)",
+     "t": "Under-replicated partitions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (kafka_topic_partition_under_replicated_partition{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", topic=~\"$topic\"})",
+     "k": "prometheus",
+     "n": "underReplicatedByTopic",
+     "re": "sum by (topic) (kafka_topic_partition_under_replicated_partition)",
+     "t": "Under-replicated",
+     "u": "short"
+    }
+   ],
+   "title": "Strimzi consumer lag",
+   "uid": "observ-viz-strimzi-consumer-lag",
+   "whitebox": ""
+  },
+  "messageBus.strimzi.kafka": {
+   "alerts": [
+    {
+     "d": "Broker {{ $labels.pod }} in {{ $labels.namespace }} has stopped answering the scrape of its JMX exporter: it is down, or too busy to answer.",
+     "e": "(up == 0) and on (job, instance) (max_over_time(kafka_server_replicamanager_leadercount[1d]))",
+     "f": "5m",
+     "n": "StrimziKafkaBrokerDown",
+     "rb": "### Meaning\n\nA Kafka broker does not answer its metrics scrape.\n\nBroker {{ $labels.pod }} in {{ $labels.namespace }} has stopped answering the scrape of its JMX exporter: it is down, or too busy to answer.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(up == 0) and on (job, instance) (max_over_time(kafka_server_replicamanager_leadercount[1d]))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Kafka broker does not answer its metrics scrape.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkabrokerdown/"
+    },
+    {
+     "d": "{{ $value }} partitions of Kafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} have no leader: nothing can be written to or read from them.",
+     "e": "sum by (namespace, strimzi_io_cluster) (kafka_controller_kafkacontroller_offlinepartitionscount) > 0",
+     "f": "5m",
+     "n": "StrimziKafkaOfflinePartitions",
+     "rb": "### Meaning\n\nKafka has partitions without a leader.\n\n{{ $value }} partitions of Kafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} have no leader: nothing can be written to or read from them.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nsum by (namespace, strimzi_io_cluster) (kafka_controller_kafkacontroller_offlinepartitionscount) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "Kafka has partitions without a leader.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkaofflinepartitions/"
+    },
+    {
+     "d": "Broker {{ $labels.pod }} leads {{ $value }} partitions with fewer in-sync replicas than min.insync.replicas: producers with acks=all fail on them.",
+     "e": "sum by (namespace, strimzi_io_cluster, pod) (kafka_server_replicamanager_underminisrpartitioncount) > 0",
+     "f": "5m",
+     "n": "StrimziKafkaUnderMinIsrPartitions",
+     "rb": "### Meaning\n\nKafka partitions have fewer in-sync replicas than min.insync.replicas.\n\nBroker {{ $labels.pod }} leads {{ $value }} partitions with fewer in-sync replicas than min.insync.replicas: producers with acks=all fail on them.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nsum by (namespace, strimzi_io_cluster, pod) (kafka_server_replicamanager_underminisrpartitioncount) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "Kafka partitions have fewer in-sync replicas than min.insync.replicas.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkaunderminisrpartitions/"
+    },
+    {
+     "d": "Broker {{ $labels.pod }} leads {{ $value }} partitions whose followers are not in sync: one more lost broker can lose data or make them unavailable.",
+     "e": "sum by (namespace, strimzi_io_cluster, pod) (kafka_server_replicamanager_underreplicatedpartitions) > 0",
+     "f": "10m",
+     "n": "StrimziKafkaUnderReplicatedPartitions",
+     "rb": "### Meaning\n\nKafka partitions are under-replicated.\n\nBroker {{ $labels.pod }} leads {{ $value }} partitions whose followers are not in sync: one more lost broker can lose data or make them unavailable.\n\nIt fires when the expression below holds for 10m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nsum by (namespace, strimzi_io_cluster, pod) (kafka_server_replicamanager_underreplicatedpartitions) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "Kafka partitions are under-replicated.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkaunderreplicatedpartitions/"
+    },
+    {
+     "d": "{{ $value }} brokers of Kafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} are fenced: they miss their heartbeats to the controller and get no partitions.",
+     "e": "max by (namespace, strimzi_io_cluster) (kafka_controller_kafkacontroller_fencedbrokercount) > 0",
+     "f": "10m",
+     "n": "StrimziKafkaFencedBrokers",
+     "rb": "### Meaning\n\nThe KRaft controller has fenced Kafka brokers.\n\n{{ $value }} brokers of Kafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} are fenced: they miss their heartbeats to the controller and get no partitions.\n\nIt fires when the expression below holds for 10m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmax by (namespace, strimzi_io_cluster) (kafka_controller_kafkacontroller_fencedbrokercount) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "The KRaft controller has fenced Kafka brokers.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkafencedbrokers/"
+    },
+    {
+     "d": "Broker {{ $labels.pod }} has taken {{ $value }} log directories offline, usually after a disk error: the partitions on them are unavailable on this broker.",
+     "e": "sum by (namespace, strimzi_io_cluster, pod) (kafka_log_logmanager_offlinelogdirectorycount) > 0",
+     "f": "5m",
+     "n": "StrimziKafkaOfflineLogDirectory",
+     "rb": "### Meaning\n\nA Kafka broker has an offline log directory.\n\nBroker {{ $labels.pod }} has taken {{ $value }} log directories offline, usually after a disk error: the partitions on them are unavailable on this broker.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nsum by (namespace, strimzi_io_cluster, pod) (kafka_log_logmanager_offlinelogdirectorycount) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Kafka broker has an offline log directory.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkaofflinelogdirectory/"
+    },
+    {
+     "d": "Volume {{ $labels.persistentvolumeclaim }} of {{ $labels.pod }} has {{ $value | humanizePercentage }} free: when it is full, the broker or controller stops.",
+     "e": "label_replace(kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes, \"pod\", \"$2\", \"persistentvolumeclaim\", \"data(-[0-9]+)?-(.+)\") < 0.14999999999999999 and on (cluster, namespace, pod) group by (cluster, namespace, pod) (kafka_server_raftmetrics_current_state)",
+     "f": "15m",
+     "n": "StrimziKafkaDataVolumeFilling",
+     "rb": "### Meaning\n\nA Kafka data volume is filling up.\n\nVolume {{ $labels.persistentvolumeclaim }} of {{ $labels.pod }} has {{ $value | humanizePercentage }} free: when it is full, the broker or controller stops.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nlabel_replace(kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes, \"pod\", \"$2\", \"persistentvolumeclaim\", \"data(-[0-9]+)?-(.+)\") < 0.14999999999999999 and on (cluster, namespace, pod) group by (cluster, namespace, pod) (kafka_server_raftmetrics_current_state)\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Kafka data volume is filling up.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkadatavolumefilling/"
+    }
+   ],
+   "description": "Kafka brokers run by Strimzi: cluster health (active controller, offline, under-replicated and under-min-ISR partitions, fenced brokers), throughput per broker and topic, replication, request handling, storage and the JVM.",
+   "folder": [
+    "Platform",
+    "Message Bus"
+   ],
+   "groups": [
+    {
+     "els": [
+      "a_brokers",
+      "b_controllers",
+      "c_offline",
+      "d_under",
+      "e_minIsr",
+      "f_fenced",
+      "g_topics",
+      "h_partitions"
+     ],
+     "t": "Overview"
+    },
+    {
+     "els": [
+      "a_bytesIn",
+      "b_bytesOut",
+      "c_messagesIn",
+      "d_requests",
+      "e_bytesInTopic",
+      "f_bytesOutTopic",
+      "g_messagesTopic",
+      "h_failed",
+      "i_replication",
+      "j_rejected"
+     ],
+     "t": "Throughput"
+    },
+    {
+     "els": [
+      "a_partitions",
+      "b_leaders",
+      "c_under",
+      "d_minIsr",
+      "e_isr",
+      "f_failedIsr",
+      "g_lag",
+      "h_offline",
+      "i_imbalance",
+      "j_unclean"
+     ],
+     "t": "Replication"
+    },
+    {
+     "els": [
+      "a_handler",
+      "b_network",
+      "c_queues",
+      "d_connections",
+      "e_purgatory"
+     ],
+     "t": "Requests"
+    },
+    {
+     "els": [
+      "a_logSize",
+      "b_logTopic",
+      "c_volume",
+      "d_disk",
+      "e_offlineDirs"
+     ],
+     "t": "Storage"
+    },
+    {
+     "els": [
+      "a_heap",
+      "b_heapBytes",
+      "c_gcTime",
+      "d_gcCount",
+      "e_threads",
+      "f_fds"
+     ],
+     "t": "JVM"
+    }
+   ],
+   "panels": [],
+   "queries": [],
+   "records": [],
+   "signals": [
+    {
+     "d": "",
+     "e": "sum(kafka_controller_kafkacontroller_activecontrollercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "activeControllers",
+     "re": "sum(kafka_controller_kafkacontroller_activecontrollercount)",
+     "t": "Active controllers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_server_replicamanager_atminisrpartitioncount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "atMinIsr",
+     "re": "sum by (pod) (kafka_server_replicamanager_atminisrpartitioncount)",
+     "t": "At min ISR",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "count(kafka_server_replicamanager_leadercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "brokers",
+     "re": "count(kafka_server_replicamanager_leadercount)",
+     "t": "Brokers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_bytesin_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "bytesIn",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_bytesin_total{topic=\"\", }[5m]))",
+     "t": "Bytes in",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (rate(kafka_server_brokertopicmetrics_bytesin_total{topic!=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "bytesInByTopic",
+     "re": "sum by (topic) (rate(kafka_server_brokertopicmetrics_bytesin_total{topic!=\"\", }[5m]))",
+     "t": "Bytes in by topic",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_bytesout_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "bytesOut",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_bytesout_total{topic=\"\", }[5m]))",
+     "t": "Bytes out",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (rate(kafka_server_brokertopicmetrics_bytesout_total{topic!=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "bytesOutByTopic",
+     "re": "sum by (topic) (rate(kafka_server_brokertopicmetrics_bytesout_total{topic!=\"\", }[5m]))",
+     "t": "Bytes out by topic",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_bytesrejected_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "bytesRejected",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_bytesrejected_total{topic=\"\", }[5m]))",
+     "t": "Bytes rejected",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod, listener) (kafka_server_socket_server_metrics_connection_count{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "connections",
+     "re": "sum by (pod, listener) (kafka_server_socket_server_metrics_connection_count)",
+     "t": "Connections",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "label_replace(1 - kubelet_volume_stats_available_bytes{cluster=~\"$cluster\", namespace=~\"$namespace\"} / kubelet_volume_stats_capacity_bytes{cluster=~\"$cluster\", namespace=~\"$namespace\"}, \"pod\", \"$2\", \"persistentvolumeclaim\", \"data(-[0-9]+)?-(.+)\") and on (cluster, namespace, pod) group by (cluster, namespace, pod) (kafka_server_replicamanager_leadercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "dataDiskUsed",
+     "re": "label_replace(1 - kubelet_volume_stats_available_bytes{cluster=~\"$cluster\", namespace=~\"$namespace\"} / kubelet_volume_stats_capacity_bytes{cluster=~\"$cluster\", namespace=~\"$namespace\"}, \"pod\", \"$2\", \"persistentvolumeclaim\", \"data(-[0-9]+)?-(.+)\") and on (cluster, namespace, pod) group by (cluster, namespace, pod) (kafka_server_replicamanager_leadercount)",
+     "t": "Data volume used",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_kafkaserver_linux_disk_read_bytes{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "diskReads",
+     "re": "sum by (pod) (rate(kafka_server_kafkaserver_linux_disk_read_bytes[5m]))",
+     "t": "Disk reads",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_kafkaserver_linux_disk_write_bytes{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "diskWrites",
+     "re": "sum by (pod) (rate(kafka_server_kafkaserver_linux_disk_write_bytes[5m]))",
+     "t": "Disk writes",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_failedfetchrequests_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "failedFetch",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_failedfetchrequests_total{topic=\"\", }[5m]))",
+     "t": "Failed fetch requests",
+     "u": "reqps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_replicamanager_failedisrupdates_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "failedIsrUpdates",
+     "re": "sum by (pod) (rate(kafka_server_replicamanager_failedisrupdates_total[5m]))",
+     "t": "Failed ISR updates",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_failedproducerequests_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "failedProduce",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_failedproducerequests_total{topic=\"\", }[5m]))",
+     "t": "Failed produce requests",
+     "u": "reqps"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_controller_kafkacontroller_fencedbrokercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "fencedBrokers",
+     "re": "max(kafka_controller_kafkacontroller_fencedbrokercount)",
+     "t": "Fenced brokers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_totalfetchrequests_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "fetchRequests",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_totalfetchrequests_total{topic=\"\", }[5m]))",
+     "t": "Fetch requests",
+     "u": "reqps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod, gc) (rate(jvm_gc_collection_seconds_count{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "gcCount",
+     "re": "sum by (pod, gc) (rate(jvm_gc_collection_seconds_count[5m]))",
+     "t": "GC runs",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(jvm_gc_collection_seconds_sum{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "gcTime",
+     "re": "sum by (pod) (rate(jvm_gc_collection_seconds_sum[5m]))",
+     "t": "Time in GC",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_controller_kafkacontroller_globalpartitioncount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "globalPartitions",
+     "re": "max(kafka_controller_kafkacontroller_globalpartitioncount)",
+     "t": "Partitions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_server_kafkarequesthandlerpool_requesthandleravgidle_percent{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "handlerIdle",
+     "re": "max by (pod) (kafka_server_kafkarequesthandlerpool_requesthandleravgidle_percent)",
+     "t": "Request handler idle",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "heapBytes",
+     "re": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", })",
+     "t": "Heap",
+     "u": "bytes"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}) / sum by (pod) (jvm_memory_max_bytes{area=\"heap\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "heapUsed",
+     "re": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", }) / sum by (pod) (jvm_memory_max_bytes{area=\"heap\", })",
+     "t": "Heap used",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_controller_kafkacontroller_preferredreplicaimbalancecount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "imbalance",
+     "re": "max(kafka_controller_kafkacontroller_preferredreplicaimbalancecount)",
+     "t": "Not on preferred leader",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_replicamanager_isrexpands_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "isrExpands",
+     "re": "sum by (pod) (rate(kafka_server_replicamanager_isrexpands_total[5m]))",
+     "t": "ISR expands",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_replicamanager_isrshrinks_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "isrShrinks",
+     "re": "sum by (pod) (rate(kafka_server_replicamanager_isrshrinks_total[5m]))",
+     "t": "ISR shrinks",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_server_replicamanager_leadercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "leaders",
+     "re": "sum by (pod) (kafka_server_replicamanager_leadercount)",
+     "t": "Leaders",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_log_log_size{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "logSize",
+     "re": "sum by (pod) (kafka_log_log_size)",
+     "t": "Log size",
+     "u": "bytes"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (kafka_log_log_size{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "logSizeByTopic",
+     "re": "sum by (topic) (kafka_log_log_size)",
+     "t": "Log size by topic",
+     "u": "bytes"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_messagesin_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "messagesIn",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_messagesin_total{topic=\"\", }[5m]))",
+     "t": "Messages in",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (topic) (rate(kafka_server_brokertopicmetrics_messagesin_total{topic!=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "messagesInByTopic",
+     "re": "sum by (topic) (rate(kafka_server_brokertopicmetrics_messagesin_total{topic!=\"\", }[5m]))",
+     "t": "Messages in by topic",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_network_socketserver_networkprocessoravgidle_percent{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "networkIdle",
+     "re": "max by (pod) (kafka_network_socketserver_networkprocessoravgidle_percent)",
+     "t": "Network processor idle",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_log_logmanager_offlinelogdirectorycount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "offlineLogDirs",
+     "re": "sum by (pod) (kafka_log_logmanager_offlinelogdirectorycount)",
+     "t": "Offline log directories",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(kafka_controller_kafkacontroller_offlinepartitionscount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "offlinePartitions",
+     "re": "sum(kafka_controller_kafkacontroller_offlinepartitionscount)",
+     "t": "Offline partitions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_server_replicamanager_offlinereplicacount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "offlineReplicas",
+     "re": "sum by (pod) (kafka_server_replicamanager_offlinereplicacount)",
+     "t": "Offline replicas",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (process_open_fds{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}) / sum by (pod) (process_max_fds{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "openFds",
+     "re": "sum by (pod) (process_open_fds) / sum by (pod) (process_max_fds)",
+     "t": "Open file descriptors",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_server_replicamanager_partitioncount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "partitions",
+     "re": "sum by (pod) (kafka_server_replicamanager_partitioncount)",
+     "t": "Partitions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_totalproducerequests_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "produceRequests",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_totalproducerequests_total{topic=\"\", }[5m]))",
+     "t": "Produce requests",
+     "u": "reqps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod, delayedOperation) (kafka_server_delayedoperationpurgatory_purgatorysize{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "purgatory",
+     "re": "sum by (pod, delayedOperation) (kafka_server_delayedoperationpurgatory_purgatorysize)",
+     "t": "Purgatory",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_server_replicamanager_reassigningpartitions{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "reassigning",
+     "re": "sum by (pod) (kafka_server_replicamanager_reassigningpartitions)",
+     "t": "Reassigning partitions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_server_replicafetchermanager_maxlag{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "replicaLag",
+     "re": "max by (pod) (kafka_server_replicafetchermanager_maxlag)",
+     "t": "Replica fetcher lag",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_replicationbytesin_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "replicationIn",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_replicationbytesin_total{topic=\"\", }[5m]))",
+     "t": "Replication in",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_brokertopicmetrics_replicationbytesout_total{topic=\"\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "replicationOut",
+     "re": "sum by (pod) (rate(kafka_server_brokertopicmetrics_replicationbytesout_total{topic=\"\", }[5m]))",
+     "t": "Replication out",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_network_requestchannel_requestqueuesize{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "requestQueue",
+     "re": "sum by (pod) (kafka_network_requestchannel_requestqueuesize)",
+     "t": "Request queue",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_network_requestchannel_responsequeuesize{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "responseQueue",
+     "re": "sum by (pod) (kafka_network_requestchannel_responsequeuesize)",
+     "t": "Response queue",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (jvm_threads_current{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "threads",
+     "re": "sum by (pod) (jvm_threads_current)",
+     "t": "Threads",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_controller_kafkacontroller_globaltopiccount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "topics",
+     "re": "max(kafka_controller_kafkacontroller_globaltopiccount)",
+     "t": "Topics",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(rate(kafka_controller_controllerstats_uncleanleaderelections_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "uncleanElections",
+     "re": "sum(rate(kafka_controller_controllerstats_uncleanleaderelections_total[5m]))",
+     "t": "Unclean leader elections",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum(kafka_server_replicamanager_underminisrpartitioncount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "underMinIsr",
+     "re": "sum(kafka_server_replicamanager_underminisrpartitioncount)",
+     "t": "Under min ISR",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_server_replicamanager_underminisrpartitioncount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "underMinIsrByBroker",
+     "re": "sum by (pod) (kafka_server_replicamanager_underminisrpartitioncount)",
+     "t": "Under min ISR",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(kafka_server_replicamanager_underreplicatedpartitions{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "underReplicated",
+     "re": "sum(kafka_server_replicamanager_underreplicatedpartitions)",
+     "t": "Under-replicated partitions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_server_replicamanager_underreplicatedpartitions{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "underReplicatedByBroker",
+     "re": "sum by (pod) (kafka_server_replicamanager_underreplicatedpartitions)",
+     "t": "Under-replicated",
+     "u": "short"
+    }
+   ],
+   "title": "Strimzi Kafka",
+   "uid": "observ-viz-strimzi-kafka",
+   "whitebox": ""
+  },
+  "messageBus.strimzi.kraft": {
+   "alerts": [
+    {
+     "d": "Kafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} has {{ $value }} active controllers: with none, no metadata changes (topics, leaders, broker registrations) happen.",
+     "e": "sum by (namespace, strimzi_io_cluster) (kafka_controller_kafkacontroller_activecontrollercount) != 1",
+     "f": "5m",
+     "n": "StrimziKafkaNoActiveController",
+     "rb": "### Meaning\n\nKafka does not have exactly one active controller.\n\nKafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} has {{ $value }} active controllers: with none, no metadata changes (topics, leaders, broker registrations) happen.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nsum by (namespace, strimzi_io_cluster) (kafka_controller_kafkacontroller_activecontrollercount) != 1\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "Kafka does not have exactly one active controller.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkanoactivecontroller/"
+    },
+    {
+     "d": "Controller {{ $labels.pod }} in {{ $labels.namespace }} has stopped answering the scrape of its JMX exporter: the quorum has one voter fewer.",
+     "e": "(up == 0) and on (job, instance) (max_over_time(kafka_controller_kafkacontroller_activecontrollercount[1d]))",
+     "f": "5m",
+     "n": "StrimziKRaftControllerDown",
+     "rb": "### Meaning\n\nA KRaft controller does not answer its metrics scrape.\n\nController {{ $labels.pod }} in {{ $labels.namespace }} has stopped answering the scrape of its JMX exporter: the quorum has one voter fewer.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(up == 0) and on (job, instance) (max_over_time(kafka_controller_kafkacontroller_activecontrollercount[1d]))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A KRaft controller does not answer its metrics scrape.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikraftcontrollerdown/"
+    },
+    {
+     "d": "The quorum leader of Kafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} has no connection to {{ $value }} voters: one more lost controller can stop the quorum.",
+     "e": "max by (namespace, strimzi_io_cluster) (kafka_server_raftmetrics_number_unknown_voter_connections) > 0",
+     "f": "10m",
+     "n": "StrimziKRaftUnreachableVoters",
+     "rb": "### Meaning\n\nThe KRaft leader cannot reach a voter.\n\nThe quorum leader of Kafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} has no connection to {{ $value }} voters: one more lost controller can stop the quorum.\n\nIt fires when the expression below holds for 10m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmax by (namespace, strimzi_io_cluster) (kafka_server_raftmetrics_number_unknown_voter_connections) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "The KRaft leader cannot reach a voter.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikraftunreachablevoters/"
+    },
+    {
+     "d": "Kafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} went through {{ $value }} quorum epochs in an hour: controllers time out on each other, often from CPU or network trouble.",
+     "e": "max by (namespace, strimzi_io_cluster) (delta(kafka_server_raftmetrics_current_epoch[1h])) > 3",
+     "f": "0m",
+     "n": "StrimziKRaftFrequentElections",
+     "rb": "### Meaning\n\nThe KRaft quorum keeps electing new leaders.\n\nKafka {{ $labels.strimzi_io_cluster }} in {{ $labels.namespace }} went through {{ $value }} quorum epochs in an hour: controllers time out on each other, often from CPU or network trouble.\n\nIt fires when the expression below holds for 0m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmax by (namespace, strimzi_io_cluster) (delta(kafka_server_raftmetrics_current_epoch[1h])) > 3\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "The KRaft quorum keeps electing new leaders.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikraftfrequentelections/"
+    },
+    {
+     "d": "Controller {{ $labels.pod }} in {{ $labels.namespace }} hit errors while processing the metadata log in the last 15 minutes. Its log says which records.",
+     "e": "sum by (namespace, strimzi_io_cluster, pod) (increase(kafka_controller_kafkacontroller_metadataerrorcount[15m])) > 0",
+     "f": "0m",
+     "n": "StrimziKRaftMetadataErrors",
+     "rb": "### Meaning\n\nA KRaft controller failed to process metadata.\n\nController {{ $labels.pod }} in {{ $labels.namespace }} hit errors while processing the metadata log in the last 15 minutes. Its log says which records.\n\nIt fires when the expression below holds for 0m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nsum by (namespace, strimzi_io_cluster, pod) (increase(kafka_controller_kafkacontroller_metadataerrorcount[15m])) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A KRaft controller failed to process metadata.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikraftmetadataerrors/"
+    },
+    {
+     "d": "Broker {{ $labels.pod }} in {{ $labels.namespace }} could not apply metadata records in the last 15 minutes: its view of topics and partitions may be stale.",
+     "e": "sum by (namespace, strimzi_io_cluster, pod) (increase(kafka_server_brokermetadatametrics_metadata_apply_error_count[15m])) > 0",
+     "f": "0m",
+     "n": "StrimziKafkaMetadataApplyErrors",
+     "rb": "### Meaning\n\nA Kafka broker failed to apply metadata.\n\nBroker {{ $labels.pod }} in {{ $labels.namespace }} could not apply metadata records in the last 15 minutes: its view of topics and partitions may be stale.\n\nIt fires when the expression below holds for 0m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nsum by (namespace, strimzi_io_cluster, pod) (increase(kafka_server_brokermetadatametrics_metadata_apply_error_count[15m])) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Kafka broker failed to apply metadata.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzikafkametadataapplyerrors/"
+    }
+   ],
+   "description": "The KRaft controller quorum of Kafka clusters Strimzi runs: one active controller, the quorum leader, epoch and elections, voters and their connections, the metadata log, the controller event queue, broker registrations and the JVM.",
+   "folder": [
+    "Platform",
+    "Message Bus"
+   ],
+   "groups": [
+    {
+     "els": [
+      "a_active",
+      "b_leader",
+      "c_epoch",
+      "d_voters",
+      "e_unknown",
+      "f_observers",
+      "g_brokers",
+      "h_fenced"
+     ],
+     "t": "Overview"
+    },
+    {
+     "els": [
+      "a_state",
+      "b_elections",
+      "c_commit",
+      "d_election",
+      "e_leader",
+      "f_poll"
+     ],
+     "t": "Quorum"
+    },
+    {
+     "els": [
+      "a_offsets",
+      "b_applied",
+      "c_records",
+      "d_bytes",
+      "e_requests"
+     ],
+     "t": "Metadata log"
+    },
+    {
+     "els": [
+      "a_queue",
+      "b_processing",
+      "c_idle",
+      "d_brokers",
+      "e_errors"
+     ],
+     "t": "Controller"
+    },
+    {
+     "els": [
+      "a_heap",
+      "b_heapBytes",
+      "c_gcTime",
+      "d_gcCount",
+      "e_threads",
+      "f_fds"
+     ],
+     "t": "JVM"
+    }
+   ],
+   "panels": [],
+   "queries": [],
+   "records": [],
+   "signals": [
+    {
+     "d": "",
+     "e": "max(kafka_controller_kafkacontroller_activebrokercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "activeBrokers",
+     "re": "max(kafka_controller_kafkacontroller_activebrokercount)",
+     "t": "Active brokers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(kafka_controller_kafkacontroller_activecontrollercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "activeControllers",
+     "re": "sum(kafka_controller_kafkacontroller_activecontrollercount)",
+     "t": "Active controllers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_server_raftmetrics_append_records_rate{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "appendRecords",
+     "re": "sum by (pod) (kafka_server_raftmetrics_append_records_rate)",
+     "t": "Records appended",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_controller_kafkacontroller_lastappliedrecordlagms{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "appliedLag",
+     "re": "max by (pod) (kafka_controller_kafkacontroller_lastappliedrecordlagms)",
+     "t": "Applied record lag",
+     "u": "ms"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_controller_kafkacontroller_activebrokercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "brokersActive",
+     "re": "max(kafka_controller_kafkacontroller_activebrokercount)",
+     "t": "Active brokers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_controller_kafkacontroller_fencedbrokercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "brokersFenced",
+     "re": "max(kafka_controller_kafkacontroller_fencedbrokercount)",
+     "t": "Fenced brokers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_controller_kafkacontroller_controlledshutdownbrokercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "brokersShuttingDown",
+     "re": "max(kafka_controller_kafkacontroller_controlledshutdownbrokercount)",
+     "t": "Brokers shutting down",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_raftchannelmetrics_incoming_byte_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "bytesIn",
+     "re": "sum by (pod) (rate(kafka_server_raftchannelmetrics_incoming_byte_total[5m]))",
+     "t": "Metadata bytes in",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_raftchannelmetrics_outgoing_byte_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "bytesOut",
+     "re": "sum by (pod) (rate(kafka_server_raftchannelmetrics_outgoing_byte_total[5m]))",
+     "t": "Metadata bytes out",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_server_raftmetrics_commit_latency_avg{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}) > 0",
+     "k": "prometheus",
+     "n": "commitLatency",
+     "re": "max by (pod) (kafka_server_raftmetrics_commit_latency_avg) > 0",
+     "t": "Commit latency",
+     "u": "ms"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_server_raftmetrics_election_latency_avg{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}) > 0",
+     "k": "prometheus",
+     "n": "electionLatency",
+     "re": "max by (pod) (kafka_server_raftmetrics_election_latency_avg) > 0",
+     "t": "Election latency",
+     "u": "ms"
+    },
+    {
+     "d": "",
+     "e": "max(delta(kafka_server_raftmetrics_current_epoch{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"}[1h]))",
+     "k": "prometheus",
+     "n": "elections",
+     "re": "max(delta(kafka_server_raftmetrics_current_epoch[1h]))",
+     "t": "Elections",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_server_raftmetrics_current_epoch{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "epoch",
+     "re": "max(kafka_server_raftmetrics_current_epoch)",
+     "t": "Epoch",
+     "u": "none"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_controller_controllereventmanager_avgidleratio{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "eventIdle",
+     "re": "max by (pod) (kafka_controller_controllereventmanager_avgidleratio)",
+     "t": "Event manager idle",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_controller_controllereventmanager_eventqueueprocessingtimems{quantile=\"0.99\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "eventProcessingTime",
+     "re": "max by (pod) (kafka_controller_controllereventmanager_eventqueueprocessingtimems{quantile=\"0.99\", })",
+     "t": "Event processing time p99",
+     "u": "ms"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_controller_controllereventmanager_eventqueuetimems{quantile=\"0.99\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "eventQueueTime",
+     "re": "max by (pod) (kafka_controller_controllereventmanager_eventqueuetimems{quantile=\"0.99\", })",
+     "t": "Event queue time p99",
+     "u": "ms"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_controller_kafkacontroller_fencedbrokercount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "fencedBrokers",
+     "re": "max(kafka_controller_kafkacontroller_fencedbrokercount)",
+     "t": "Fenced brokers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (kafka_server_raftmetrics_fetch_records_rate{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "fetchRecords",
+     "re": "sum by (pod) (kafka_server_raftmetrics_fetch_records_rate)",
+     "t": "Records fetched",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod, gc) (rate(jvm_gc_collection_seconds_count{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "gcCount",
+     "re": "sum by (pod, gc) (rate(jvm_gc_collection_seconds_count[5m]))",
+     "t": "GC runs",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(jvm_gc_collection_seconds_sum{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "gcTime",
+     "re": "sum by (pod) (rate(jvm_gc_collection_seconds_sum[5m]))",
+     "t": "Time in GC",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_server_kafkarequesthandlerpool_requesthandleravgidle_percent{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "handlerIdle",
+     "re": "max by (pod) (kafka_server_kafkarequesthandlerpool_requesthandleravgidle_percent)",
+     "t": "Request handler idle",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "heapBytes",
+     "re": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", })",
+     "t": "Heap",
+     "u": "bytes"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}) / sum by (pod) (jvm_memory_max_bytes{area=\"heap\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "heapUsed",
+     "re": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", }) / sum by (pod) (jvm_memory_max_bytes{area=\"heap\", })",
+     "t": "Heap used",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_server_raftmetrics_high_watermark{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "highWatermark",
+     "re": "max by (pod) (kafka_server_raftmetrics_high_watermark)",
+     "t": "High watermark",
+     "u": "none"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_server_raftmetrics_current_leader{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "leader",
+     "re": "max(kafka_server_raftmetrics_current_leader)",
+     "t": "Quorum leader",
+     "u": "none"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_server_raftmetrics_log_end_offset{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "logEndOffset",
+     "re": "max by (pod) (kafka_server_raftmetrics_log_end_offset)",
+     "t": "Log end offset",
+     "u": "none"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_controller_kafkacontroller_metadataerrorcount{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "metadataErrors",
+     "re": "max by (pod) (kafka_controller_kafkacontroller_metadataerrorcount)",
+     "t": "Metadata errors",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_server_raftmetrics_number_of_observers{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "observers",
+     "re": "max(kafka_server_raftmetrics_number_of_observers)",
+     "t": "Observers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (process_open_fds{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}) / sum by (pod) (process_max_fds{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "openFds",
+     "re": "sum by (pod) (process_open_fds) / sum by (pod) (process_max_fds)",
+     "t": "Open file descriptors",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (kafka_server_raftmetrics_poll_idle_ratio_avg{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "pollIdle",
+     "re": "max by (pod) (kafka_server_raftmetrics_poll_idle_ratio_avg)",
+     "t": "Raft poll idle",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(kafka_server_raftchannelmetrics_request_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "requests",
+     "re": "sum by (pod) (rate(kafka_server_raftchannelmetrics_request_total[5m]))",
+     "t": "Metadata requests",
+     "u": "reqps"
+    },
+    {
+     "d": "",
+     "e": "max by (pod, current_state) (kafka_server_raftmetrics_current_state{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "state",
+     "re": "max by (pod, current_state) (kafka_server_raftmetrics_current_state)",
+     "t": "Raft state",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (jvm_threads_current{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "threads",
+     "re": "sum by (pod) (jvm_threads_current)",
+     "t": "Threads",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_server_raftmetrics_number_unknown_voter_connections{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "unknownVoters",
+     "re": "max(kafka_server_raftmetrics_number_unknown_voter_connections)",
+     "t": "Unreachable voters",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max(kafka_server_raftmetrics_number_of_voters{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", strimzi_io_cluster=~\"$strimzi_io_cluster\"})",
+     "k": "prometheus",
+     "n": "voters",
+     "re": "max(kafka_server_raftmetrics_number_of_voters)",
+     "t": "Voters",
+     "u": "short"
+    }
+   ],
+   "title": "Strimzi KRaft",
+   "uid": "observ-viz-strimzi-kraft",
+   "whitebox": ""
+  },
+  "messageBus.strimzi.operators": {
+   "alerts": [
+    {
+     "d": "Operator {{ $labels.pod }} in {{ $labels.namespace }} has stopped answering: until it is back, changes to its Kafka resources are not applied. Kafka itself keeps running.",
+     "e": "(up == 0) and on (job, instance) (max_over_time(strimzi_reconciliations_total[1d]))",
+     "f": "5m",
+     "n": "StrimziOperatorDown",
+     "rb": "### Meaning\n\nA Strimzi operator does not answer its metrics scrape.\n\nOperator {{ $labels.pod }} in {{ $labels.namespace }} has stopped answering: until it is back, changes to its Kafka resources are not applied. Kafka itself keeps running.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(up == 0) and on (job, instance) (max_over_time(strimzi_reconciliations_total[1d]))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Strimzi operator does not answer its metrics scrape.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzioperatordown/"
+    },
+    {
+     "d": "Reconciliations of {{ $labels.kind }} resources in {{ $labels.exported_namespace }} have failed for 30 minutes: their status conditions and the operator log say why.",
+     "e": "sum by (namespace, exported_namespace, kind) (increase(strimzi_reconciliations_failed_total[30m])) > 0",
+     "f": "30m",
+     "n": "StrimziReconciliationsFailing",
+     "rb": "### Meaning\n\nStrimzi keeps failing to reconcile a resource.\n\nReconciliations of {{ $labels.kind }} resources in {{ $labels.exported_namespace }} have failed for 30 minutes: their status conditions and the operator log say why.\n\nIt fires when the expression below holds for 30m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nsum by (namespace, exported_namespace, kind) (increase(strimzi_reconciliations_failed_total[30m])) > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "Strimzi keeps failing to reconcile a resource.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzireconciliationsfailing/"
+    },
+    {
+     "d": "The {{ $labels.type }} certificate of Kafka {{ $labels.exported_cluster }} in {{ $labels.resource_namespace }} expires in {{ $value | humanizeDuration }}. Strimzi renews it 30 days ahead, so the renewal has not happened.",
+     "e": "min by (namespace, exported_cluster, resource_namespace, type) (strimzi_certificate_expiration_timestamp_ms) / 1000 - time() < 14 * 86400",
+     "f": "1h",
+     "n": "StrimziCertificateExpiring",
+     "rb": "### Meaning\n\nA Strimzi CA certificate expires soon.\n\nThe {{ $labels.type }} certificate of Kafka {{ $labels.exported_cluster }} in {{ $labels.resource_namespace }} expires in {{ $value | humanizeDuration }}. Strimzi renews it 30 days ahead, so the renewal has not happened.\n\nIt fires when the expression below holds for 1h.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmin by (namespace, exported_cluster, resource_namespace, type) (strimzi_certificate_expiration_timestamp_ms) / 1000 - time() < 14 * 86400\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Strimzi CA certificate expires soon.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzicertificateexpiring/"
+    },
+    {
+     "d": "The {{ $labels.type }} certificate of Kafka {{ $labels.exported_cluster }} in {{ $labels.resource_namespace }} expires in {{ $value | humanizeDuration }}: when it does, clients and brokers can no longer connect over TLS.",
+     "e": "min by (namespace, exported_cluster, resource_namespace, type) (strimzi_certificate_expiration_timestamp_ms) / 1000 - time() < 7 * 86400",
+     "f": "5m",
+     "n": "StrimziCertificateExpiryImminent",
+     "rb": "### Meaning\n\nA Strimzi CA certificate is about to expire.\n\nThe {{ $labels.type }} certificate of Kafka {{ $labels.exported_cluster }} in {{ $labels.resource_namespace }} expires in {{ $value | humanizeDuration }}: when it does, clients and brokers can no longer connect over TLS.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmin by (namespace, exported_cluster, resource_namespace, type) (strimzi_certificate_expiration_timestamp_ms) / 1000 - time() < 7 * 86400\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Strimzi CA certificate is about to expire.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/strimzicertificateexpiryimminent/"
+    }
+   ],
+   "description": "The Strimzi Cluster, Topic and User Operators: the custom resources they manage, reconciliations and their duration, the Topic Operator queue, the CA certificates and the JVM.",
+   "folder": [
+    "Platform",
+    "Message Bus"
+   ],
+   "groups": [
+    {
+     "els": [
+      "a_resources",
+      "b_paused",
+      "c_rate",
+      "d_failed",
+      "e_cert"
+     ],
+     "t": "Overview"
+    },
+    {
+     "els": [
+      "a_resourcesByKind",
+      "b_pausedByKind"
+     ],
+     "t": "Resources"
+    },
+    {
+     "els": [
+      "a_started",
+      "b_successful",
+      "c_failed",
+      "d_locked",
+      "e_p95",
+      "f_max",
+      "g_queue"
+     ],
+     "t": "Reconciliations"
+    },
+    {
+     "els": [
+      "a_certs"
+     ],
+     "t": "Certificates"
+    },
+    {
+     "els": [
+      "a_heap",
+      "b_heapBytes",
+      "c_gcTime",
+      "d_gcCount"
+     ],
+     "t": "JVM"
+    }
+   ],
+   "panels": [],
+   "queries": [],
+   "records": [],
+   "signals": [
+    {
+     "d": "",
+     "e": "max by (pod) (strimzi_reconciliations_max_batch_size{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "batch",
+     "re": "max by (pod) (strimzi_reconciliations_max_batch_size)",
+     "t": "Topic Operator batch",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (kind) (rate(strimzi_reconciliations_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "byKind",
+     "re": "sum by (kind) (rate(strimzi_reconciliations_total[5m]))",
+     "t": "Reconciliations",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "min(strimzi_certificate_expiration_timestamp_ms{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"}) / 1000 - time()",
+     "k": "prometheus",
+     "n": "certLeft",
+     "re": "min(strimzi_certificate_expiration_timestamp_ms) / 1000 - time()",
+     "t": "Next CA certificate expiry",
+     "u": "s"
+    },
+    {
+     "d": "",
+     "e": "min by (exported_cluster, resource_namespace, type) (strimzi_certificate_expiration_timestamp_ms{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"}) / 1000 - time()",
+     "k": "prometheus",
+     "n": "certificates",
+     "re": "min by (exported_cluster, resource_namespace, type) (strimzi_certificate_expiration_timestamp_ms) / 1000 - time()",
+     "t": "CA certificates",
+     "u": "s"
+    },
+    {
+     "d": "",
+     "e": "max by (kind) (strimzi_reconciliations_duration_seconds_max{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"})",
+     "k": "prometheus",
+     "n": "durationMax",
+     "re": "max by (kind) (strimzi_reconciliations_duration_seconds_max)",
+     "t": "Longest reconciliation",
+     "u": "s"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (strimzi_reconciliations_duration_seconds_max{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "durationMaxByPod",
+     "re": "max by (pod) (strimzi_reconciliations_duration_seconds_max)",
+     "t": "Longest reconciliation",
+     "u": "s"
+    },
+    {
+     "d": "",
+     "e": "histogram_quantile(0.95, sum by (kind, le) (rate(strimzi_reconciliations_duration_seconds_bucket{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval])))",
+     "k": "prometheus",
+     "n": "durationP95",
+     "re": "histogram_quantile(0.95, sum by (kind, le) (rate(strimzi_reconciliations_duration_seconds_bucket[5m])))",
+     "t": "Duration p95",
+     "u": "s"
+    },
+    {
+     "d": "",
+     "e": "sum by (kind) (rate(strimzi_reconciliations_failed_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval])) or sum by (kind) (rate(strimzi_reconciliations_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval])) * 0",
+     "k": "prometheus",
+     "n": "failed",
+     "re": "sum by (kind) (rate(strimzi_reconciliations_failed_total[5m])) or sum by (kind) (rate(strimzi_reconciliations_total[5m])) * 0",
+     "t": "Failed",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(strimzi_reconciliations_failed_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"}[$__rate_interval])) or sum by (pod) (rate(strimzi_reconciliations_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"}[$__rate_interval])) * 0",
+     "k": "prometheus",
+     "n": "failedByPod",
+     "re": "sum by (pod) (rate(strimzi_reconciliations_failed_total[5m])) or sum by (pod) (rate(strimzi_reconciliations_total[5m])) * 0",
+     "t": "Failed",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum (rate(strimzi_reconciliations_failed_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval])) or sum (rate(strimzi_reconciliations_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval])) * 0",
+     "k": "prometheus",
+     "n": "failedTotal",
+     "re": "sum (rate(strimzi_reconciliations_failed_total[5m])) or sum (rate(strimzi_reconciliations_total[5m])) * 0",
+     "t": "Failed",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(jvm_gc_pause_seconds_count{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "gcCount",
+     "re": "sum by (pod) (rate(jvm_gc_pause_seconds_count[5m]))",
+     "t": "GC pauses",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(jvm_gc_pause_seconds_sum{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "gcTime",
+     "re": "sum by (pod) (rate(jvm_gc_pause_seconds_sum[5m]))",
+     "t": "Time in GC pauses",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "heapBytes",
+     "re": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", })",
+     "t": "Heap",
+     "u": "bytes"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"}) / sum by (pod) (jvm_memory_max_bytes{area=\"heap\", job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"} > 0)",
+     "k": "prometheus",
+     "n": "heapUsed",
+     "re": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\", }) / sum by (pod) (jvm_memory_max_bytes{area=\"heap\", } > 0)",
+     "t": "Heap used",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "sum by (kind) (rate(strimzi_reconciliations_locked_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "locked",
+     "re": "sum by (kind) (rate(strimzi_reconciliations_locked_total[5m]))",
+     "t": "Waiting for a lock",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum(strimzi_resources_paused{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"})",
+     "k": "prometheus",
+     "n": "paused",
+     "re": "sum(strimzi_resources_paused)",
+     "t": "Paused",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (kind) (strimzi_resources_paused{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"})",
+     "k": "prometheus",
+     "n": "pausedByKind",
+     "re": "sum by (kind) (strimzi_resources_paused)",
+     "t": "Paused resources",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (kind) (rate(strimzi_reconciliations_periodical_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "periodical",
+     "re": "sum by (kind) (rate(strimzi_reconciliations_periodical_total[5m]))",
+     "t": "Periodic",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "max by (pod) (strimzi_reconciliations_max_queue_size{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"})",
+     "k": "prometheus",
+     "n": "queue",
+     "re": "max by (pod) (strimzi_reconciliations_max_queue_size)",
+     "t": "Topic Operator queue",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(rate(strimzi_reconciliations_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "reconciliations",
+     "re": "sum(rate(strimzi_reconciliations_total[5m]))",
+     "t": "Reconciliations",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum by (pod) (rate(strimzi_reconciliations_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "reconciliationsByPod",
+     "re": "sum by (pod) (rate(strimzi_reconciliations_total[5m]))",
+     "t": "Reconciliations",
+     "u": "ops"
+    },
+    {
+     "d": "",
+     "e": "sum(strimzi_resources{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"})",
+     "k": "prometheus",
+     "n": "resources",
+     "re": "sum(strimzi_resources)",
+     "t": "Custom resources",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (kind) (strimzi_resources{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"})",
+     "k": "prometheus",
+     "n": "resourcesByKind",
+     "re": "sum by (kind) (strimzi_resources)",
+     "t": "Custom resources",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (kind) (rate(strimzi_reconciliations_successful_total{job=~\"$job\", cluster=~\"$cluster\", namespace=~\"$namespace\", pod=~\"$pod\", kind=~\"$kind\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "successful",
+     "re": "sum by (kind) (rate(strimzi_reconciliations_successful_total[5m]))",
+     "t": "Successful",
+     "u": "ops"
+    }
+   ],
+   "title": "Strimzi operators",
+   "uid": "observ-viz-strimzi-operators",
+   "whitebox": ""
+  },
   "monitoring.alertHandler": {
    "alerts": [
     {
