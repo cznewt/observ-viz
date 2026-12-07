@@ -67,6 +67,7 @@ LIBS = [
     "networking.pangolin",
     "demos.demoApp",
     "overview.monitoring", "overview.kubernetes",
+    "sentry",
     "base.home", "base.cluster", "base.clusterDetail",
 ]
 

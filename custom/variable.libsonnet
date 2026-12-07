@@ -41,6 +41,19 @@
         datasourceVar,
       )
       + { spec+: { regex: '/' + label + '="([^"]+)"/', refresh: 'onTimeRangeChanged' } },
+    // Sentry (grafana-sentry-datasource): the organization's projects (one
+    // team's with teamSlug; value = project id, text = name (id)), the
+    // environments of some projects ([] = of every project), or the teams.
+    // datasourceVar names the Sentry datasource variable.
+    // The plugin fills a variable into a variable query without splitting it:
+    // a multi-value '$project' reaches it as '{1,2}', matches no project and
+    // leaves the environments empty. Pass fixed ids or a single-value variable.
+    withSentryProjects(teamSlug=null, datasourceVar='sentry_datasource'):
+      self.withQuery('grafana-sentry-datasource', { type: 'projects', refId: 'A' } + (if teamSlug != null then { teamSlug: teamSlug } else {}), datasourceVar),
+    withSentryEnvironments(projectIds=[], datasourceVar='sentry_datasource'):
+      self.withQuery('grafana-sentry-datasource', { type: 'environments', projectIds: projectIds, refId: 'A' }, datasourceVar),
+    withSentryTeams(datasourceVar='sentry_datasource'):
+      self.withQuery('grafana-sentry-datasource', { type: 'teams', refId: 'A' }, datasourceVar),
   },
   datasource: {
     new(name, pluginId): { kind: 'DatasourceVariable', spec: { name: name, pluginId: pluginId } },

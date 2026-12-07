@@ -44,18 +44,29 @@ from test_schema import LIBS, boards  # noqa: E402  (same board set as the schem
 # $name, ${name}, ${name:modifier}
 REF = re.compile(r"\$\{?([a-zA-Z_][a-zA-Z0-9_.]*)\}?")
 BUILTIN_PREFIX = "__"
+# the strings a datasource interpolates: PromQL / LogQL, legends, links, and
+# the Sentry searches (grafana-sentry-datasource)
+STRING_KEYS = ("expr", "query", "legendFormat", "url",
+               "issuesQuery", "eventsQuery", "eventsStatsQuery", "metricsQuery")
+# Sentry's scope lists, ['$project'] / ['$environment']
+LIST_KEYS = ("projectIds", "environments")
 
 
 def refs_in(node, out):
     """Collect variable names referenced anywhere in a board's query expressions."""
     if isinstance(node, dict):
         for k, v in node.items():
-            if k in ("expr", "query", "legendFormat", "url") and isinstance(v, str):
-                for name in REF.findall(v):
-                    if not name.startswith(BUILTIN_PREFIX):
-                        out.add(name)
+            if k in STRING_KEYS and isinstance(v, str):
+                texts = [v]
+            elif k in LIST_KEYS and isinstance(v, list) and all(isinstance(x, str) for x in v):
+                texts = v
             else:
                 refs_in(v, out)
+                continue
+            for text in texts:
+                for name in REF.findall(text):
+                    if not name.startswith(BUILTIN_PREFIX):
+                        out.add(name)
     elif isinstance(node, list):
         for v in node:
             refs_in(v, out)

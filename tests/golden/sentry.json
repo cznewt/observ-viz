@@ -1,0 +1,318 @@
+{
+  "apiVersion": "dashboard.grafana.app/v2beta1",
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "sentry-example"
+  },
+  "spec": {
+    "annotations": [],
+    "cursorSync": "Off",
+    "description": "",
+    "editable": true,
+    "elements": {
+      "crashFree": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${sentry_datasource}"
+                      },
+                      "group": "grafana-sentry-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "environments": [
+                          "$environment"
+                        ],
+                        "metricsField": "session.crash_free_rate",
+                        "metricsQuery": "",
+                        "projectIds": [
+                          "$project"
+                        ],
+                        "queryType": "metrics"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "",
+          "id": 1,
+          "links": [],
+          "title": "Crash-free sessions",
+          "transparent": false,
+          "vizConfig": {
+            "group": "stat",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit"
+                },
+                "overrides": []
+              },
+              "options": {}
+            },
+            "version": ""
+          }
+        }
+      },
+      "errors": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${sentry_datasource}"
+                      },
+                      "group": "grafana-sentry-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "environments": [
+                          "$environment"
+                        ],
+                        "eventsStatsGroups": [
+                          "project"
+                        ],
+                        "eventsStatsLimit": 5,
+                        "eventsStatsQuery": "event.type:error",
+                        "eventsStatsSort": "-count()",
+                        "eventsStatsYAxis": [
+                          "count()"
+                        ],
+                        "projectIds": [
+                          "$project"
+                        ],
+                        "queryType": "eventsStats"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "",
+          "id": 2,
+          "links": [],
+          "title": "Errors by project",
+          "transparent": false,
+          "vizConfig": {
+            "group": "timeseries",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short"
+                },
+                "overrides": []
+              },
+              "options": {}
+            },
+            "version": ""
+          }
+        }
+      },
+      "issues": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${sentry_datasource}"
+                      },
+                      "group": "grafana-sentry-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "environments": [
+                          "$environment"
+                        ],
+                        "issuesLimit": 25,
+                        "issuesQuery": "is:unresolved",
+                        "issuesSort": "freq",
+                        "projectIds": [
+                          "$project"
+                        ],
+                        "queryType": "issues"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "",
+          "id": 3,
+          "links": [],
+          "title": "Unresolved issues",
+          "transparent": false,
+          "vizConfig": {
+            "group": "table",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": []
+              },
+              "options": {}
+            },
+            "version": ""
+          }
+        }
+      }
+    },
+    "layout": {
+      "kind": "GridLayout",
+      "spec": {
+        "items": [
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "element": {
+                "kind": "ElementReference",
+                "name": "errors"
+              },
+              "height": 8,
+              "width": 18,
+              "x": 0,
+              "y": 0
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "element": {
+                "kind": "ElementReference",
+                "name": "crashFree"
+              },
+              "height": 8,
+              "width": 6,
+              "x": 18,
+              "y": 0
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "element": {
+                "kind": "ElementReference",
+                "name": "issues"
+              },
+              "height": 10,
+              "width": 24,
+              "x": 0,
+              "y": 8
+            }
+          }
+        ]
+      }
+    },
+    "links": [],
+    "liveNow": false,
+    "preload": false,
+    "tags": [
+      "example",
+      "sentry"
+    ],
+    "timeSettings": {
+      "autoRefresh": "",
+      "from": "now-6h",
+      "to": "now"
+    },
+    "title": "Sentry example",
+    "variables": [
+      {
+        "kind": "DatasourceVariable",
+        "spec": {
+          "label": "Sentry",
+          "name": "sentry_datasource",
+          "pluginId": "grafana-sentry-datasource"
+        }
+      },
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "current": {
+            "text": "All",
+            "value": "$__all"
+          },
+          "includeAll": true,
+          "label": "Project",
+          "multi": true,
+          "name": "project",
+          "query": {
+            "datasource": {
+              "name": "${sentry_datasource}"
+            },
+            "group": "grafana-sentry-datasource",
+            "kind": "DataQuery",
+            "spec": {
+              "refId": "A",
+              "type": "projects"
+            },
+            "version": "v0"
+          }
+        }
+      },
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "current": {
+            "text": "All",
+            "value": "$__all"
+          },
+          "includeAll": true,
+          "label": "Environment",
+          "multi": true,
+          "name": "environment",
+          "query": {
+            "datasource": {
+              "name": "${sentry_datasource}"
+            },
+            "group": "grafana-sentry-datasource",
+            "kind": "DataQuery",
+            "spec": {
+              "projectIds": [],
+              "refId": "A",
+              "type": "environments"
+            },
+            "version": "v0"
+          }
+        }
+      }
+    ]
+  }
+}

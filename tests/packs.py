@@ -32,6 +32,7 @@ PACKS = [
     "demos.demoApp",
     "overview.monitoring", "overview.kubernetes",
     "logs",
+    "sentry",
 ]
 
 # Packs whose Overview Instances table still shows one of several series per

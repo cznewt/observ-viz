@@ -143,6 +143,17 @@ def emit_query_loki() -> str:
     )
 
 
+def emit_query_sentry() -> str:
+    return emit_query(
+        "sentry",
+        M.QUERY_SENTRY_FIELDS,
+        [
+            "Sentry (grafana-sentry-datasource) query-spec setters (root at spec.query.spec).",
+            "One flat model for every query type; each setter says which types read it.",
+        ],
+    )
+
+
 # ---------------------------------------------------------------------------
 # Compact variable file
 # ---------------------------------------------------------------------------

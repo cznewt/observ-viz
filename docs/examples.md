@@ -25,6 +25,7 @@ the Grafana app-platform (kubernetes-style) API — `scripts/load.py` renders ea
 | `alerts-overview.jsonnet` | nested `RowsLayout` → grids (alerts pattern) |
 | `golang-pack.jsonnet` / `linux-pack.jsonnet` / `prometheus-pack.jsonnet` | packs with live data |
 | `doom.jsonnet` | targets the real `grafana-doom-datasource` plugin via `query.base` |
+| `sentry.jsonnet` | the Sentry datasource: project / environment variables from Sentry, errors by project, crash-free sessions, unresolved issues |
 | `doom-iframe.jsonnet` | DOOM via the `text` panel in HTML mode (plays immediately) |
 
 ## DOOM 🔫

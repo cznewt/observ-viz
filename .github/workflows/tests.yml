@@ -26,5 +26,7 @@ jobs:
         run: python3 tests/test_schema.py
       - name: every variable a board reads is declared on it
         run: python3 tests/test_vars.py
+      - name: Sentry query builders + board (grafana-sentry-datasource)
+        run: python3 tests/test_sentry.py
       - name: generator parity + schema cross-check
         run: PYTHONPATH=generator python3 -m observ_viz_gen --check

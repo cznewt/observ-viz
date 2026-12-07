@@ -46,6 +46,14 @@ g.panel.base('<plugin-id>', title)   // generic — any panel plugin
 ```
 g.query.prometheus.new(datasource, expr) .withLegendFormat(f) .withInstant() .withFormat('table')
 g.query.loki.new(datasource, expr) .withQueryType('range') .withMaxLines(n)
+// Sentry (grafana-sentry-datasource): new(ds, queryType) or one constructor per query type,
+// projectIds / environments empty = every project / environment, a setter per plugin field
+g.query.sentry.issues(ds, 'is:unresolved') .withIssuesSort('freq') .withIssuesLimit(n)
+g.query.sentry.events(ds, query, fields) / .spans(ds, query, fields)   // table rows
+g.query.sentry.eventsStats(ds, query, yAxis, groups) / .spansStats(...)  // time series, top N per group
+g.query.sentry.metrics(ds, 'session.crash_free_rate')                // release health
+g.query.sentry.statsV2(ds, categories, fields, groupBy, interval)    // the organization's usage
+  .withProjectIds(['$project']) .withEnvironments(['$environment'])   // g.query.sentry.pluginId
 g.query.base('<datasource-id>', spec)   // generic — any datasource
   .withDatasource(uid) .withRefId(r) .withHidden()
 ```
@@ -65,6 +73,7 @@ g.layout.tabs.new() .withTabs([ g.layout.tabs.tab(title, <layout>) ])
 ```
 g.variable.datasource.new(name, pluginId) .withLabel(l)
 g.variable.query.new(name) .withLabelValues(label, metric) .withMulti() .withIncludeAll()
+g.variable.query.new(name) .withSentryProjects(teamSlug=null) / .withSentryEnvironments(projectIds=[]) / .withSentryTeams()
 g.variable.{custom,interval,text,constant,groupBy,adhoc}.new(...)
 
 g.element.panel(name, panelObj)   // { name: PanelKind }
