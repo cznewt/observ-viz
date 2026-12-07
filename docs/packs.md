@@ -215,6 +215,7 @@ five requests a second and one doing five thousand.
 | `kubernetes` | `pod`, `cadvisor` |
 | `runtimes` | `golang`, `jvm`, `python`, `dotnet`, `nodejs` |
 | `infra` | `prometheus` |
+| `messageBus` | `strimzi.kafka`, `strimzi.kraft`, `strimzi.consumerLag`, `strimzi.operators` (strimzi-observ-lib) — Kafka run by Strimzi: brokers, the KRaft quorum, consumer lag, the operators |
 | _cross-cutting_ | `alerts` (alerts-observ-lib), `logs` (logs-lib) — signals + annotations + reusable panels, built on common-lib |
 | _Sentry_ | `sentry` (sentry-lib) — errors, issues, events, performance, release health and usage from the Sentry datasource |
 

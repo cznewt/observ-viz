@@ -33,6 +33,7 @@ PACKS = [
     "overview.monitoring", "overview.kubernetes",
     "logs",
     "sentry",
+    "messageBus.strimzi.kafka", "messageBus.strimzi.kraft", "messageBus.strimzi.consumerLag", "messageBus.strimzi.operators",
 ]
 
 # Packs whose Overview Instances table still shows one of several series per
@@ -49,6 +50,12 @@ KNOWN_ROW_CLASHES = {
     "webservers.caddy", "frameworks.django", "frameworks.rails",
     "cicd.argocd",
 }
+
+# Packs where two groups still use one element name for different panels, so
+# one tab shows the other tab's panel: proxmox's Overview "Memory used" stat,
+# minio's "Bucket traffic", demoApp's Overview "Error ratio" and "Active
+# requests" stats. A pack fixed here must leave this list, or the run fails.
+KNOWN_ELEMENT_CLASHES = {"system.proxmox", "applications.minio", "demos.demoApp"}
 
 
 AGG_BY = re.compile(r"\b(?:sum|max|min|avg|count|stddev|stdvar|group)\s*by\s*\(([^)]*)\)\s*\(")
@@ -105,7 +112,10 @@ def main():
                    "   runbooks: [[r.alert, rb.ann(r, 'runbook_url')] for g in (if std.objectHas(l, 'prometheus') then l.prometheus.alerts else [])"
                    "              for r in g.rules if std.objectHas(r, 'alert')],"
                    "   exprs: [r.expr for k in ['alerts', 'rules'] if std.objectHas(l, 'prometheus') && std.objectHas(l.prometheus, k)"
-                   "           for g in l.prometheus[k] for r in g.rules] }")
+                   "           for g in l.prometheus[k] for r in g.rules],"
+                   "   clash: local gs = [g for g in std.get(l.grafana, 'groups', []) if std.objectHas(g, 'elements')];"
+                   "          local keys = std.flattenArrays([std.objectFields(g.elements) for g in gs]);"
+                   "          [k for k in std.set(keys) if std.length(std.set([std.manifestJsonMinified(g.elements[k]) for g in gs if std.objectHas(g.elements, k)])) > 1] }")
         try:
             out = json.loads(_jsonnet.evaluate_snippet("t", snippet, jpathdir=[ROOT]))
             d = out["dashboard"]
@@ -118,6 +128,12 @@ def main():
             # `{, x="y"}` is a parse error, and nothing here runs a rule through promtool
             commas = [e for e in out["exprs"] if re.search(r"\{\s*,", e)]
             assert not commas, "a rule with a comma after an empty selector: " + commas[0][:80]
+            # the groups' elements merge into one map: a name two groups use for
+            # different panels keeps only one of them, and the other tab shows it
+            if p in KNOWN_ELEMENT_CLASHES:
+                assert out["clash"], "element names are unique now; drop it from KNOWN_ELEMENT_CLASHES"
+            else:
+                assert not out["clash"], "element names used by two groups for different panels: " + ", ".join(out["clash"][:5])
             assert d["kind"] == "Dashboard"
             assert d["spec"]["elements"], "no elements"
             clashes = instance_row_clashes(d)
@@ -125,7 +141,7 @@ def main():
                 assert clashes, "Instances rows are unique now; drop it from KNOWN_ROW_CLASHES"
             else:
                 assert not clashes, "Instances rows not unique: " + "; ".join(clashes)
-            known = " (known Instances row clash)" if clashes else ""
+            known = (" (known Instances row clash)" if clashes else "") + (" (known element name clash)" if out["clash"] else "")
             print(f"  OK   {p}: {len(d['spec']['elements'])} elements{known}")
         except Exception as exc:  # noqa: BLE001
             fail += 1

@@ -90,6 +90,16 @@ def interpolate(value, variables):
     return value
 
 
+def range_builtins(query, start, end):
+    """Grafana's range variables in a variable query: $__range (the board's time
+    range, e.g. the window of a range-scoped `count_over_time(...[$__range])`),
+    $__range_s and $__range_ms. Grafana fills them in; Prometheus rejects them."""
+    span = max(int(end - start), 1)
+    for name, value in (('__range_ms', str(span * 1000)), ('__range_s', str(span)), ('__range', f'{span}s')):
+        query = query.replace('${' + name + '}', value).replace('$' + name, value)
+    return query
+
+
 def apply_regex(options, regex):
     if not regex:
         return options
@@ -192,7 +202,7 @@ def resolve(gf, kind, spec, overrides, start, end):
                 if ds is None:
                     raise ovq.GrafanaError('no datasource')
                 fetch = loki_options if ds['type'] == 'loki' else prometheus_options
-                var.options = apply_regex(fetch(gf, ds, interpolate(classic, variables), start, end), s.get('regex') or '')
+                var.options = apply_regex(fetch(gf, ds, range_builtins(interpolate(classic, variables), start, end), start, end), s.get('regex') or '')
             except (ovq.GrafanaError, re.error) as e:
                 var.note = f'options failed: {ovq.cut(str(e), 80)}'
         elif vkind == 'CustomVariable':

@@ -236,6 +236,9 @@ local variable =
         local readsLabel(label) = std.length(std.findSubstr('$' + label, varHaystack)) > 0;
         local varLabels = std.filter(readsLabel, declaredVarLabels);
         local cap(s) = std.asciiUpper(std.substr(s, 0, 1)) + std.substr(s, 1, std.length(s));
+        // a variable's label: config.varTitles[<label>] (e.g. strimzi_io_cluster:
+        // 'Kafka cluster'), else the label name capitalised
+        local vtitle(l) = if std.objectHas(config, 'varTitles') && std.objectHas(config.varTitles, l) then config.varTitles[l] else cap(l);
         // default multi/includeAll vars to "All" so the initial view isn't pinned
         // to the first (often sparse) value.
         local allCurrent = { spec+: { current: { text: 'All', value: '$__all' } } };
@@ -303,14 +306,14 @@ local variable =
           variable.datasource.new('datasource', 'prometheus')
           + variable.datasource.withLabel('Data source'),
           variable.query.new(groupVar)
-          + variable.query.withLabel(cap(groupVar))
+          + variable.query.withLabel(vtitle(groupVar))
           + variable.query.withRangeValues(groupVar, varMetric)
           + variable.query.withMulti()
           + variable.query.withIncludeAll()
           + allCurrent,
         ] + [
           variable.query.new(varLabels[i])
-          + variable.query.withLabel(cap(varLabels[i]))
+          + variable.query.withLabel(vtitle(varLabels[i]))
           + variable.query.withRangeValues(
             varLabels[i],
             varMetric + '{' + std.join(', ', [groupVar + '=~"$' + groupVar + '"'] + [varLabels[j] + '=~"$' + varLabels[j] + '"' for j in std.range(0, i - 1)]) + '}'

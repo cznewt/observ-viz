@@ -68,6 +68,7 @@ LIBS = [
     "demos.demoApp",
     "overview.monitoring", "overview.kubernetes",
     "sentry",
+    "messageBus.strimzi.kafka", "messageBus.strimzi.kraft", "messageBus.strimzi.consumerLag", "messageBus.strimzi.operators",
     "base.home", "base.cluster", "base.clusterDetail",
 ]
 
