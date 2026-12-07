@@ -92,7 +92,7 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           a_temp: signals.temp.asTimeSeries('CPU temperature'),
           b_cpu: signals.cpu.asTimeSeries('CPU used'),
           c_load: signals.load.asTimeSeries('Load (5m) per CPU'),
-          d_mem: signals.mem.asTimeSeries('Memory used'),
+          d_memByHost: signals.mem.asTimeSeries('Memory used'),
           e_disk: signals.rootDisk.asTimeSeries('Root disk used'),
           f_uptime: signals.uptime.asTimeSeries('Uptime'),
         },

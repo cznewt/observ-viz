@@ -180,8 +180,8 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           a_size: signals.bucketBytes.asTimeSeries('Bucket size'),
           b_objects: signals.bucketObjects.asTimeSeries('Bucket objects'),
           c_requests: signals.bucketRequests.asTimeSeries('Bucket requests'),
-          d_traffic: signals.bucketRx.asTimeSeries('Bucket traffic')
-                     + panel.withTargetsMixin([signals.bucketTx.asTarget()]),
+          d_bucketTraffic: signals.bucketRx.asTimeSeries('Bucket traffic')
+                           + panel.withTargetsMixin([signals.bucketTx.asTarget()]),
         },
       },
       {
