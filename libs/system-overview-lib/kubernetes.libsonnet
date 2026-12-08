@@ -10,6 +10,9 @@
 // figures come from kube-state-metrics and the API server for the same reason.
 // A control plane that runs no pods (managed Kubernetes, k3s) shows "no data".
 //   g.libs.overview.kubernetes.new({ defaultCluster: 'prod' })
+// Its map draws what each part talks to: the API server stores in etcd, the
+// rest talk to the API server. extraComponents / extraDependsOn add a site's
+// own parts and arrows (the hypervisors the nodes run on, the storage).
 local main = import 'libs/system-overview-lib/main.libsonnet';
 local get = main.lib.get;
 
@@ -74,6 +77,7 @@ local get = main.lib.get;
         produces: [{ title: 'Stored objects', expr: 'sum(apiserver_storage_objects{%s})' % s, unit: 'locale', decimals: 0 }],
         link: cfg.boards.apiserver,
         pods: p.apiserver,
+        dependsOn: ['etcd'],
       },
       {
         key: 'etcd',
@@ -97,6 +101,7 @@ local get = main.lib.get;
         link: cfg.boards.cluster,
         linkTab: 'control-plane',
         pods: p.scheduler,
+        dependsOn: ['apiserver'],
       },
       {
         key: 'controller_manager',
@@ -109,6 +114,7 @@ local get = main.lib.get;
         link: cfg.boards.cluster,
         linkTab: 'control-plane',
         pods: p.controllerManager,
+        dependsOn: ['apiserver'],
       },
       {
         key: 'coredns',
@@ -123,6 +129,7 @@ local get = main.lib.get;
         ],
         link: cfg.boards.coredns,
         pods: p.coredns,
+        dependsOn: ['apiserver'],
       },
       {
         key: 'kubelet',
@@ -134,6 +141,7 @@ local get = main.lib.get;
         produces: [{ title: 'Running containers', expr: 'sum(kubelet_running_containers{%s, container_state="running"})' % s, unit: 'short', decimals: 0 }],
         link: cfg.boards.cluster,
         linkTab: 'nodes',
+        dependsOn: ['apiserver'],
       },
       {
         key: 'kube_proxy',
@@ -145,11 +153,21 @@ local get = main.lib.get;
         link: cfg.boards.cluster,
         linkTab: 'control-plane',
         pods: p.kubeProxy,
+        dependsOn: ['apiserver'],
       },
     ];
 
+    // a site's own parts on the map: extraComponents join the control plane
+    // (their dependsOn may name its keys) and extraDependsOn adds arrows from
+    // the preset's components to them, e.g. { kubelet: ['hypervisors'] }
+    local extraDeps = get(config, 'extraDependsOn', {});
+    local all = [
+      c + (if std.objectHas(extraDeps, c.key) then { dependsOn: get(c, 'dependsOn', []) + extraDeps[c.key] } else {})
+      for c in components
+    ] + get(config, 'extraComponents', []);
+
     // what a caller gives itself wins over the preset's
-    local given = { [k]: config[k] for k in ['components', 'rows', 'links', 'description', 'datasource', 'lokiDatasource'] if std.objectHas(config, k) };
+    local given = { [k]: config[k] for k in ['components', 'rows', 'links', 'description', 'datasource', 'lokiDatasource', 'map', 'mapHeight'] if std.objectHas(config, k) };
 
     main.new(
       {
@@ -162,7 +180,7 @@ local get = main.lib.get;
         defaultCluster: cfg.defaultCluster,
         podNamespaces: cfg.podNamespaces,
         columns: 4,
-        components: components,
+        components: all,
       }
       + given
     ),

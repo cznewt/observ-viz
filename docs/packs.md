@@ -99,12 +99,14 @@ Kubernetes and the same service on a host.
 summary of what is wrong, then a tile per component with its status (from its
 firing alerts and the health of its targets), what it takes in and puts out, and
 a link to the component's own board; the status over time, the pods and their
-logs below, and an Alerts tab.
+logs below, and an Alerts tab. When the components name what they depend on
+(`dependsOn`), a map under the summary draws them as a node graph, each node in
+its tile's colour, with an arrow to every component it needs.
 
 | Library | System |
 | --- | --- |
 | `overview.monitoring` | the monitoring stack: Alloy, Mimir, Loki, Tempo, alerting, Grafana, monitor-tools, and a Telemetry flow row (what each cluster sends, metrics / logs / traces into the stores, what they reject, the largest sources); Metrics, Logs, Events and Traces tabs count the telemetry per cluster, job, namespace and service, drill into it (Job and Namespace filters, Metrics and Logs Drilldown) and show what each store writes, what is read out of it and by whom, and its disk |
-| `overview.kubernetes` | the Kubernetes control plane: API server, etcd, scheduler, controller manager, CoreDNS, kubelets, kube-proxy |
+| `overview.kubernetes` | the Kubernetes control plane: API server, etcd, scheduler, controller manager, CoreDNS, kubelets, kube-proxy; its map shows what each talks to, and `extraComponents` / `extraDependsOn` add a site's own parts (the hypervisors, the storage) |
 | `overview.system` | your own: `components: [...]` is required (the library's README documents a component) |
 
 Every board has a **System overviews** menu that lists the others, and so does
