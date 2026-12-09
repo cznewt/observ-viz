@@ -13,7 +13,7 @@ g.libs.storage.ceph.new({ defaultCluster: 'cloudstack-kvm-hosts' })
 | ceph-mgr's `prometheus` module | 9283, on every manager; only the active one answers with data | health, the monitors and managers, the OSDs' state and capacity, placement groups, pools | `ceph mgr module enable prometheus`; cephadm turns it on with its monitoring stack |
 | ceph-exporter | 9926, on every host with Ceph daemons | the daemons' performance counters: the OSDs' latencies and ops | cephadm deploys it since Reef. Since then the module leaves the counters out (`mgr/prometheus/exclude_perf_counters`, default true) |
 
-The `cluster` label tells Ceph clusters apart: put the same value on everything one cluster's hosts send. The alerts keep it in every aggregation (ceph-mixin with `showMultiCluster`), the board's Ceph cluster variable filters on it. The Hosts tab also reads the hosts' node_exporter series under the same label. The job label isn't read; Grafana Cloud's Ceph integration calls it `integrations/ceph`.
+The `cluster` label tells Ceph clusters apart: put the same value on everything one cluster's hosts send. The alerts keep it in every aggregation (ceph-mixin with `showMultiCluster`), the board's Ceph cluster variable filters on it. The Hosts tab also reads the hosts' node_exporter series under the same label. The board doesn't read the job label, but two alerts do: `CephMgrPrometheusModuleInactive` reads `up{job="ceph"}`, and `PrometheusJobMissing` fires while no `up{job="ceph"}` exists. So scrape the managers as job `ceph`, as cephadm's own Prometheus does, and ceph-exporter as `ceph-exporter`. Grafana Cloud's Ceph integration calls its job `integrations/ceph`: with that name those two alerts are wrong.
 
 ## The board
 
@@ -35,7 +35,8 @@ All of ceph-mixin's: 99 alerts in 16 groups (cluster health, mon, osd, mds, mgr,
 
 `just ceph-alerts` (`tests/test_ceph_alerts.py`):
 - the pack's rules are `alerts.json`'s, group by group and field by field, plus `runbook_url`;
-- Ceph's own unit tests (`tests/test_alerts.yml`, 99 cases) pass against them with promtool. Without promtool on `PATH` (or `PROMTOOL`) this step is skipped; CI installs Prometheus's and requires it.
+- Ceph's own unit tests (`tests/test_alerts.yml`, 99 cases) run against them with promtool: every check passes but 14 known failures (8 alerts' checks, 6 expressions'), listed with their reasons in the test, and each of those must still fail. Ceph wrote its tests for Prometheus 2; since Prometheus 3 a range or the lookback window leaves out the sample at its start, and the tests put samples there. One case is a fault of Ceph's test file. Without promtool on `PATH` (or `PROMTOOL`) this step is skipped; CI installs Prometheus's and requires it.
+- With Prometheus 3 and a 60 s scrape interval, three alerts all but never fire: `CephNodeNetworkPacketDrops`, `CephNodeNetworkPacketErrors` and `NVMeoFHighGatewayCPU` take `rate()` over `[1m]`, which then holds a single sample nearly always. Scrape those series more often to keep them, or accept the gap.
 
 ## Moving to a newer Ceph
 
