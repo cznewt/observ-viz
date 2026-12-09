@@ -8,6 +8,9 @@ through it.
 - **Summary**: the critical / high and the warning alerts firing, the components
   down or broken, degraded and without data. Green at zero; the alert counts
   open the Alerts tab.
+- **Map**, when the components name what they depend on: a node per component
+  in its tile's colour with its status inside, and an arrow to each component
+  it needs; a click opens the component's board ([Map](#map)).
 - **Components**: a block each, with
   - a **status tile** that opens the component's own board:
 
@@ -35,7 +38,7 @@ only the count shows while nothing fires.
 | Library | Board | Components |
 |---|---|---|
 | `overview.monitoring` | Platform / Monitoring / Monitoring overview | Alloy, Mimir, Loki, Tempo, Alerting (Mimir ruler + Alertmanager), Grafana, monitor-tools; a Telemetry flow row; Metrics, Logs, Events and Traces tabs |
-| `overview.kubernetes` | Platform / Kubernetes / Kubernetes system overview | API server, etcd, scheduler, controller manager, CoreDNS, kubelets, kube-proxy |
+| `overview.kubernetes` | Platform / Kubernetes / Kubernetes system overview | API server, etcd, scheduler, controller manager, CoreDNS, kubelets, kube-proxy; a map of what each talks to, which a site extends with its own parts |
 | `overview.system` | your own | `components: [...]` (required), see `main.libsonnet` |
 
 ```jsonnet
@@ -141,17 +144,59 @@ metrics to 127.0.0.1, so a scrape fails on a healthy cluster. Their figures come
 from kube-state-metrics and the API server. A control plane that runs no pods
 (managed Kubernetes, k3s) reads "no data" for them.
 
+Its map draws what each part talks to: the scheduler, the controller manager,
+CoreDNS, the kubelets and kube-proxy talk to the API server, which stores in
+etcd. A site adds its own parts with `extraComponents`, whose `dependsOn` may
+name the preset's keys, and arrows from the preset's parts with
+`extraDependsOn`, e.g. the hypervisors the nodes run on:
+
+```jsonnet
+g.libs.overview.kubernetes.new({
+  extraComponents: [{ key: 'hypervisors', title: 'Hypervisors', health: 'up{job="node", cluster="hv"}' }],
+  extraDependsOn: { kubelet: ['hypervisors'] },
+})
+```
+
+## Map
+
+A component that lists the keys of the components it needs (`dependsOn`) puts
+a **Map** row under the summary: Grafana's node graph in layers, an arrow from
+each component to every one it depends on.
+
+- A node has its tile's status: the colour (green ok, yellow degraded, red
+  broken, dark red down, grey no data) and the name inside. The legend says
+  what the colours mean.
+- Under its name, the component's `group` (a layer, a site) when it has one.
+- A click opens the component's board on its tab (`link`, `linkTab`,
+  `linkParams`) in the same browser tab; a component without a board opens
+  this board's Alerts tab.
+- `map: false` drops the row, `map: true` shows it without arrows, and
+  `mapHeight` sets its height. By default the height follows the tallest
+  column of the layout, as the node graph draws at its natural size and does
+  not zoom to fit.
+
+The node graph reads its fields by their names and applies no field config but
+links, so its two instant queries carry everything as labels: per component
+its status name (`mainstat`) and colour (`color`), `id`, `title`, `subtitle`
+and the board to open; per arrow `id`, `source` and `target`. The nodes query
+evaluates each component's status once, as the tiles do.
+
+A component nothing measures yet leaves out `health`: it reads "no data" until
+one of its alerts fires.
+
 ## A component
 
 ```jsonnet
 {
   key: 'mimir', title: 'Mimir',
-  health: 'up{cluster=~"$cluster", namespace="infra-mimir"}',   // 1 healthy / 0 not, per target
+  health: 'up{cluster=~"$cluster", namespace="infra-mimir"}',   // 1 healthy / 0 not, per target; left out: no data
   alerts: ['alertname=~"Mimir.*"', 'namespace="infra-mimir", alertname=~"Kube.*"'],  // OR-ed ALERTS selectors
   consumes: [{ title: 'Samples/s', expr: '...', unit: 'short' }],
   produces: [{ title: 'Active series', expr: '...', unit: 'short' }],
   link: 'observ-viz-svc-mimir',   // board uid; linkTab / linkParams open a tab or set variables
   pods: 'mimir',                  // pod-name substring for the pod rows
+  dependsOn: ['storage'],         // keys of the components it needs: the map's arrows
+  group: 'Stores',                // a word under its name on the map
 }
 ```
 

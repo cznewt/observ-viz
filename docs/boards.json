@@ -19429,7 +19429,7 @@
   },
   "overview.kubernetes": {
    "alerts": [],
-   "description": "Kubernetes system overview: a summary of what is wrong, then a block per component with its status (from firing alerts and target health) and what it takes in and puts out, each linking to the component board; the status over time, the pods of the selected components and their logs; the Alerts tab lists what fires.",
+   "description": "Kubernetes system overview: a summary of what is wrong, a map of the components and what each depends on, then a block per component with its status (from firing alerts and target health) and what it takes in and puts out, each linking to the component board; the status over time, the pods of the selected components and their logs; the Alerts tab lists what fires.",
    "folder": [
     "Platform",
     "Kubernetes"

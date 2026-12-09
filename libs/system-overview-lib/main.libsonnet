@@ -2,6 +2,9 @@
 // One board for a system made of components. The Status tab, from the top:
 //   Summary     the firing alerts, the components down or broken, degraded and
 //               silent: green at zero
+//   Map         when components name what they depend on (`dependsOn`): a node
+//               graph, a node per component in its tile's colour, an arrow to
+//               each component it needs; a click opens the component's board
 //   Components  a block per component: its status tile (from its firing alerts
 //               and the health of its targets, see lib.libsonnet) and, under
 //               it, what it takes in and puts out as small stats with
@@ -17,7 +20,9 @@
 // A component:
 //   key       element-name-safe id ('mimir')
 //   title     tile title ('Mimir')
-//   health    expression, one sample per target, 1 healthy / 0 not (up{...})
+//   health    expression, one sample per target, 1 healthy / 0 not (up{...});
+//             '' or left out: nothing measures it yet, "no data" unless an
+//             alert of it fires
 //   alerts    [matchers]: ALERTS selectors OR-ed, e.g. ['alertname=~"Mimir.*"']
 //   consumes  [{ title, expr, unit, description? }]: what flows in
 //   produces  [{ title, expr, unit, description? }]: what it puts out or holds
@@ -25,6 +30,10 @@
 //   linkTab, linkParams  the tab of that board (slug) and URL parameters (optional)
 //   pods      substring of its pod names for the pod rows (optional)
 //   description  tile tooltip (optional)
+//   dependsOn [keys] of the components it needs: the map's arrows (optional)
+//   group     a word under its name on the map, e.g. the layer (optional)
+//   clusterScoped  false for a part outside the board's cluster: the Cluster
+//             variable leaves its alerts alone (its own name their cluster)
 // The presets monitoring.libsonnet and kubernetes.libsonnet build the
 // monitoring stack and the Kubernetes control plane from it.
 local dashboard = (import 'gen/observ-viz-v2beta1/dashboard.libsonnet') + (import 'custom/dashboard.libsonnet');
@@ -72,6 +81,10 @@ local get = lib.get;
       tabs: [],
       // board variables after the built-in ones (data sources, cluster, component)
       variables: [],
+      // the Map row: null = when a component has `dependsOn`, true / false to
+      // force it; its height in grid units, 0 = from the number of components
+      map: null,
+      mapHeight: 0,
     } + config;
     assert std.length(cfg.components) > 0 : 'system-overview-lib: config.components is required';
 
@@ -94,7 +107,7 @@ local get = lib.get;
       then [{ title: c.title + ' board', url: lib.boardUrl(c.link, cfg.clusterLabel, get(c, 'linkTab', ''), get(c, 'linkParams', '')) }]
       else [];
     local alertsTab = [{ title: 'Alerts', url: lib.boardUrl(cfg.uid, cfg.clusterLabel, 'alerts') }];
-    local status(c) = lib.statusExpr(get(c, 'alerts', []), c.health, alertScope);
+    local status(c) = lib.statusExpr(get(c, 'alerts', []), get(c, 'health', ''), lib.scopeOf(c, alertScope));
     local statuses = lib.statusesExpr(cs, alertScope);
     local alertMatchers = std.flattenArrays([get(c, 'alerts', []) for c in cs]);
 
@@ -108,7 +121,7 @@ local get = lib.get;
       + panel.withOptions({ colorMode: 'background', graphMode: 'none', textMode: 'value', justifyMode: 'center', reduceOptions: lastValue });
     local firing(severity) =
       if std.length(alertMatchers) == 0 then 'vector(0)'
-      else 'count(%s) or vector(0)' % lib.alertsExpr(alertMatchers, severity, alertScope);
+      else 'count(%s) or vector(0)' % lib.allAlertsExpr(cs, severity, alertScope);
     local componentsWith(cond) = 'count((%s) %s) or vector(0)' % [statuses, cond];
     local summary = {
       sum_critical: count('Critical / high alerts', firing('=~"critical|high"'), 'red', 'The critical and high alerts of the components firing now. Click through to the Alerts tab.', alertsTab),
@@ -171,12 +184,12 @@ local get = lib.get;
     // Alerts tab: what fires now per component, and since when
     local severityColors = { critical: 'red', high: 'red', warning: 'orange', info: 'blue' };
     local joinAlerts(f) =
-      local es = std.filter(function(e) e != null, [f(c, alertScope) for c in cs]);
+      local es = std.filter(function(e) e != null, [f(c, lib.scopeOf(c, alertScope)) for c in cs]);
       if std.length(es) == 0 then 'vector(0) == 1' else std.join(' or ', es);
     local alertsCount =
       panel.base('stat', 'Firing')
       + panel.withDescription('Alerts of the system firing now, by severity.')
-      + panel.withTargets([now(if std.length(alertMatchers) == 0 then 'vector(0) == 1' else 'count by (severity) (%s)' % lib.alertsExpr(alertMatchers, '!=""', alertScope), '{{severity}}')])
+      + panel.withTargets([now(if std.length(alertMatchers) == 0 then 'vector(0) == 1' else 'count by (severity) (%s)' % lib.allAlertsExpr(cs, '!=""', alertScope), '{{severity}}')])
       + panel.withFieldConfigDefaults({ noValue: '0', color: { mode: 'fixed', fixedColor: 'green' } })
       + panel.withOverrides([
         { matcher: { id: 'byName', options: s }, properties: [{ id: 'color', value: { mode: 'fixed', fixedColor: severityColors[s] } }] }
@@ -218,6 +231,51 @@ local get = lib.get;
       + panel.withFieldConfigDefaults({ custom: { fillOpacity: 80, lineWidth: 0 } })
       + panel.withOptions({ showValue: 'never', mergeValues: true, rowHeight: 0.8, legend: { showLegend: false } });
 
+    // the map: a node per component in its tile's colour with its status
+    // inside, an arrow from each component to every one it needs (dependsOn).
+    // A click opens the component's board on its tab, or this board's Alerts
+    // tab for a component without one. The node graph reads its fields by
+    // name and applies no field config but links: the labels of the two
+    // instant queries are its fields (nodesExpr / edgesExpr in lib.libsonnet).
+    local mapEdges = lib.edges(cs);
+    local withMap = if cfg.map == null then std.length(mapEdges) > 0 else cfg.map;
+    local mapUrl =
+      '/d/${__data.fields.link}?${__url_time_range}&${datasource:queryparam}'
+      + (if hasCluster then '&${' + cfg.clusterLabel + ':queryparam}' else '')
+      + '&${__data.fields.params}&dtab=${__data.fields.tab}';
+    local mapPanel =
+      panel.base('nodeGraph', 'Map')
+      + panel.withDescription('The components and what each needs: an arrow points from a component to one it depends on. A node has the colour of its tile (green ok, yellow degraded, red broken, dark red down, grey no data) and its status inside. Click a node to open its board.')
+      + panel.withTargets(
+        [instant(lib.nodesExpr(cs, alertScope, cfg.uid), 'nodes')]
+        + (if std.length(mapEdges) > 0 then [instant(lib.edgesExpr(cs), 'edges')] else [])
+      )
+      // the numbers go (the labels carry the status). The rename only sets
+      // the names shown, in a node's menu and in the legend, where the colour
+      // field's name says what the colours mean.
+      + panel.withTransformations([{
+        id: 'organize',
+        options: {
+          excludeByName: { Time: true, Value: true, 'Value #nodes': true, 'Value #edges': true },
+          renameByName: {
+            title: 'Component',
+            subtitle: 'Group',
+            mainstat: 'Status',
+            color: 'Colour: green ok · yellow degraded · red broken · dark red down · grey no data',
+          },
+        },
+      }])
+      + panel.withOverrides([{
+        // the title field, by the name it shows after the rename
+        matcher: { id: 'byName', options: 'Component' },
+        properties: [{ id: 'links', value: [{ title: 'Open the board of ${__data.fields.title}', url: mapUrl, targetBlank: false }] }],
+      }])
+      + panel.withOptions({ layoutAlgorithm: 'layered', zoomMode: 'cooperative' });
+    // about 141 px per node in the tallest column and a node more, as the
+    // layout staggers the columns; 118 px for the panel's header, legend and
+    // margins. A grid unit is 30 px plus an 8 px gap.
+    local mapHeight = if cfg.mapHeight > 0 then cfg.mapHeight else std.max(8, std.min(40, std.ceil(((lib.mapRows(cs) + 1) * 141 + 118 + 8) / 38)));
+
     // pod rows of the selected components
     local withPods = cfg.podNamespaces != '' && std.length([c for c in cs if std.objectHas(c, 'pods')]) > 0;
     local withLogs = withPods || std.length(cfg.rows) > 0 || std.length(cfg.tabs) > 0;
@@ -239,6 +297,7 @@ local get = lib.get;
 
     local elements =
       summary
+      + (if withMap then { map: mapPanel } else {})
       + { ['tile_' + c.key]: tile(c) for c in cs }
       + { ['fig_' + c.key]: figurePanel(c, figs(c)) for c in cs if std.length(figs(c)) > 0 }
       + std.foldl(function(acc, r) acc + r.elements, cfg.rows, {})
@@ -277,6 +336,9 @@ local get = lib.get;
     local statusRows =
       [
         layout.rows.row('Summary', layout.grid.new() + layout.grid.withItems(summaryItems)) + { spec+: { hideHeader: true } },
+      ]
+      + (if withMap then [layout.rows.row('Map', layout.grid.new() + layout.grid.withItems([layout.grid.item('map', 0, 0, 24, mapHeight)]))] else [])
+      + [
         layout.rows.row('Components', layout.grid.new() + layout.grid.withItems(blockItems)),
       ]
       + [layout.rows.row(r.title, layout.grid.new() + layout.grid.withItems(r.items)) for r in cfg.rows]
@@ -356,7 +418,7 @@ local get = lib.get;
     local board =
       dashboard.new(cfg.dashboardTitle)
       + dashboard.withUid(cfg.uid)
-      + dashboard.withDescription(if cfg.description != '' then cfg.description else cfg.dashboardTitle + ': a summary of what is wrong, then a block per component with its status (from firing alerts and target health) and what it takes in and puts out, each linking to the component board; the status over time, the pods of the selected components and their logs; the Alerts tab lists what fires.')
+      + dashboard.withDescription(if cfg.description != '' then cfg.description else cfg.dashboardTitle + ': a summary of what is wrong, ' + (if withMap then 'a map of the components and what each depends on, ' else '') + 'then a block per component with its status (from firing alerts and target health) and what it takes in and puts out, each linking to the component board; the status over time, the pods of the selected components and their logs; the Alerts tab lists what fires.')
       + dashboard.withTags(cfg.dashboardTags)
       + dashboard.withRefresh('1m')
       + dashboard.withVariables(variables)
