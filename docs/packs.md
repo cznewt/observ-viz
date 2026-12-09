@@ -218,6 +218,7 @@ five requests a second and one doing five thousand.
 | `runtimes` | `golang`, `jvm`, `python`, `dotnet`, `nodejs` |
 | `infra` | `prometheus` |
 | `messageBus` | `strimzi.kafka`, `strimzi.kraft`, `strimzi.consumerLag`, `strimzi.operators` (strimzi-observ-lib) — Kafka run by Strimzi: brokers, the KRaft quorum, consumer lag, the operators |
+| `storage` | `ceph` (ceph-observ-lib, under Ceph's LGPL-2.1 or LGPL-3: a port of Ceph's ceph-mixin) — Ceph clusters by their cluster label: health, monitors, managers, OSDs and their latency, placement groups, pools, hosts; Ceph's 99 alerts unchanged |
 | _cross-cutting_ | `alerts` (alerts-observ-lib), `logs` (logs-lib) — signals + annotations + reusable panels, built on common-lib |
 | _Sentry_ | `sentry` (sentry-lib) — errors, issues, events, performance, release health and usage from the Sentry datasource |
 

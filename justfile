@@ -50,6 +50,11 @@ sentry:
 overview-map:
     python3 tests/test_overview_map.py
 
+# storage.ceph: its alerts are Ceph's ceph-mixin's, unchanged, and Ceph's own promtool tests on them
+# (needs promtool on PATH, or PROMTOOL; skipped without it)
+ceph-alerts:
+    python3 tests/test_ceph_alerts.py
+
 # regenerate docs/panels.md from the chart definitions
 docs-panels:
     python3 scripts/gen-panel-docs.py
@@ -98,7 +103,7 @@ docs-boards:
     python3 scripts/gen-lib-doc.py
 
 # full local test suite
-test: compile packs panels schema vars sentry overview-map gen-check
+test: compile packs panels schema vars sentry overview-map ceph-alerts gen-check
 
 # format all jsonnet (docker)
 fmt:

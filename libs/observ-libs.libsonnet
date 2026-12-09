@@ -182,4 +182,9 @@
   messageBus: {
     strimzi: import 'libs/strimzi-observ-lib/main.libsonnet',
   },
+  // storage, Platform / Infrastructure / Storage: Ceph, a port of Ceph's ceph-mixin
+  // (libs/ceph-observ-lib keeps Ceph's licence, LGPL-2.1 or LGPL-3)
+  storage: {
+    ceph: import 'libs/ceph-observ-lib/main.libsonnet',
+  },
 }

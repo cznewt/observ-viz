@@ -115,3 +115,7 @@ is published to GitHub Pages from `main`.
 ## Status
 
 Experimental. Schema fidelity tracks `dashboard.grafana.app/v2beta1`.
+
+## Licence
+
+[Apache License 2.0](LICENSE), except [`libs/ceph-observ-lib`](libs/ceph-observ-lib/NOTICE.md): a port of Ceph's ceph-mixin, it keeps Ceph's licence, the GNU LGPL version 2.1 or version 3.
