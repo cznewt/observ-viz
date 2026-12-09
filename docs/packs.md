@@ -105,7 +105,7 @@ its tile's colour, with an arrow to every component it needs.
 
 | Library | System |
 | --- | --- |
-| `overview.monitoring` | the monitoring stack: Alloy, Mimir, Loki, Tempo, alerting, Grafana, monitor-tools, and a Telemetry flow row (what each cluster sends, metrics / logs / traces into the stores, what they reject, the largest sources); Metrics, Logs, Events and Traces tabs count the telemetry per cluster, job, namespace and service, drill into it (Job and Namespace filters, Metrics and Logs Drilldown) and show what each store writes, what is read out of it and by whom, and its disk |
+| `overview.monitoring` | the monitoring stack: Alloy, Mimir, Loki, Tempo, alerting, Grafana, monitor-tools, with a map of what each needs (a site adds its own parts; `podScoped` and `stackNamespaceFrom` for a stack in one namespace, or two stacks in one cluster), and a Telemetry flow row (what each cluster sends, metrics / logs / traces into the stores, what they reject, the largest sources); Metrics, Logs, Events and Traces tabs count the telemetry per cluster, job, namespace and service, drill into it (Job and Namespace filters, Metrics and Logs Drilldown) and show what each store writes, what is read out of it and by whom, and its disk |
 | `overview.kubernetes` | the Kubernetes control plane: API server, etcd, scheduler, controller manager, CoreDNS, kubelets, kube-proxy; its map shows what each talks to, and `extraComponents` / `extraDependsOn` add a site's own parts (the hypervisors, the storage) |
 | `overview.system` | your own: `components: [...]` is required (the library's README documents a component) |
 

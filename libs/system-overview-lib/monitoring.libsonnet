@@ -15,12 +15,22 @@
 // tabs drill into (it lists every cluster that sends metrics); the telemetry
 // flow covers every cluster that sends, whichever is picked.
 //   g.libs.overview.monitoring.new({ defaultCluster: 'prod' })
+// Its map draws what each component needs: Alloy and Grafana the stores, the
+// alerting Mimir, monitor-tools Grafana and the ruler. extraComponents /
+// extraDependsOn add a site's own parts and arrows (Kafka, the object storage).
+// A stack whose components share one namespace (one chart) sets podScoped: each
+// component's health and Kubernetes alerts keep to its pods (pods: substrings of
+// their names). stackNamespaceFrom names a series whose namespace label is the
+// stack's: a variable lists it, and every namespace not given defaults to it, so
+// a dev and a prod stack in one cluster each find their own.
+//   g.libs.overview.monitoring.new({ podScoped: true, stackNamespaceFrom: 'up{job=~".+/distributor"}' })
 local layout = import 'custom/layout.libsonnet';
 local panel = import 'custom/panel.libsonnet';
 local query = import 'custom/query.libsonnet';
 local style = import 'libs/common-lib/signal/style.libsonnet';
 local main = import 'libs/system-overview-lib/main.libsonnet';
 local lib = main.lib;
+local variable = import 'custom/variable.libsonnet';
 
 {
   new(config={}):
@@ -55,6 +65,24 @@ local lib = main.lib;
         cluster: 'cluster-detail',
         pods: 'observ-viz-kube-pod',
       },
+      // substrings of each component's pod names: the pod rows' filter, and
+      // with podScoped the selector of its health and Kubernetes alerts
+      pods: {
+        alloy: 'alloy',
+        mimir: 'mimir',
+        loki: 'loki',
+        tempo: 'tempo',
+        grafana: 'grafana',
+        alerting: 'mimir-(ruler|alertmanager)',
+        monitorTools: 'monitor-tools',
+      },
+      // the components share their namespaces (one chart): their health and
+      // Kubernetes alerts keep to their own pods
+      podScoped: false,
+      // a series whose namespace label is the stack's, e.g.
+      // 'up{job=~".+/distributor"}': a variable stack_namespace lists them, and
+      // every namespace not given is $stack_namespace ('' = the namespaces above)
+      stackNamespaceFrom: '',
       // the nightly monitor-tools job counts as stale after this long
       monitorToolsMaxAge: 36 * 3600,
       // the Telemetry flow row
@@ -76,9 +104,12 @@ local lib = main.lib;
       errorLevels: '(?i)(alert|crit|critical|emerg|emergency|err|error|fatal|panic)',
       warningLevels: '(?i)(warn|warning)',
     };
+    // with stackNamespaceFrom every namespace not given is the stack's, picked by a variable
+    local stackFrom = lib.get(config, 'stackNamespaceFrom', '');
+    local base = defaults + (if stackFrom == '' then {} else { namespaces: { [k]: '$stack_namespace' for k in std.objectFields(defaults.namespaces) } });
     // the maps merge, so a config may name only the keys it changes
-    local merged(k) = defaults[k] + lib.get(config, k, {});
-    local cfg = defaults + config + { [k]: merged(k) for k in ['namespaces', 'boards'] };
+    local merged(k) = base[k] + lib.get(config, k, {});
+    local cfg = base + config + { [k]: merged(k) for k in ['namespaces', 'boards', 'pods'] };
 
     local cl = cfg.clusterLabel;
     local s = '%s=~"$%s"' % [cl, cl];
@@ -99,6 +130,14 @@ local lib = main.lib;
     // zero while the store is up: a counter appears with its first event
     local rateOrZero(m, n, sel=at) = '%s or 0 * max(up{%s})' % [rate(m, n, sel), sel(n)];
     local kube(n) = 'namespace="%s", alertname=~"Kube.*"' % n;
+    // podScoped: a component's own pods, in a namespace it shares
+    local own(c) = if cfg.podScoped then ', pod=~".*(%s).*"' % cfg.pods[c] else '';
+    // its Kubernetes alerts: its namespace's, or with podScoped those of its pods and workloads
+    // monitor-tools' CronJob, by the same substring
+    local cronjob = if cfg.podScoped then ', cronjob=~".*(%s).*"' % cfg.pods.monitorTools else '';
+    local kubeOf(n, c) =
+      if cfg.podScoped then ['namespace="%s", alertname=~"Kube.*", %s=~".*(%s).*"' % [n, l, cfg.pods[c]] for l in ['pod', 'deployment', 'statefulset', 'daemonset', 'job_name', 'cronjob']]
+      else [kube(n)];
     // samples per second a scrape returns, whatever the scrape interval: every
     // scrape leaves one sample holding how many it kept
     local scraped(by, sel) = 'sum %s(sum_over_time(scrape_samples_post_metric_relabeling{%s}[5m])) / 300' % [by, sel];
@@ -108,54 +147,55 @@ local lib = main.lib;
         key: 'alloy',
         title: 'Alloy',
         description: 'The Alloy collectors: ready when their pods are. In: the scrape targets up; out: the samples per second those scrapes return.',
-        health: 'kube_pod_container_status_ready{%s, container="alloy"}' % at(ns.alloy),
-        alerts: ['alertname=~"Alloy.*"', kube(ns.alloy)],
+        health: 'kube_pod_container_status_ready{%s, container="alloy"%s}' % [at(ns.alloy), own('alloy')],
+        alerts: ['alertname=~"Alloy.*"'] + kubeOf(ns.alloy, 'alloy'),
         consumes: [{ title: 'Targets up', expr: 'count(up{%s} == 1)' % s, unit: 'short', decimals: 0 }],
         produces: [{ title: 'Samples/s', expr: scraped('', s), unit: 'short' }],
         link: boards.alloy,
-        pods: 'alloy',
+        pods: cfg.pods.alloy,
+        dependsOn: ['mimir', 'loki', 'tempo'],
       },
       {
         key: 'mimir',
         title: 'Mimir',
         description: 'Mimir, the metrics store. In: the samples its distributor receives; out: the active series its ingesters hold.',
-        health: 'up{%s}' % at(ns.mimir),
-        alerts: ['alertname=~"Mimir.*"', kube(ns.mimir)],
+        health: 'up{%s%s}' % [at(ns.mimir), own('mimir')],
+        alerts: ['alertname=~"Mimir.*"'] + kubeOf(ns.mimir, 'mimir'),
         consumes: [{ title: 'Samples/s', expr: rate('cortex_distributor_received_samples_total', ns.mimir), unit: 'short' }],
         produces: [{ title: 'Active series', expr: total('cortex_ingester_active_series', ns.mimir), unit: 'short' }],
         link: boards.mimir,
-        pods: 'mimir',
+        pods: cfg.pods.mimir,
       },
       {
         key: 'loki',
         title: 'Loki',
         description: 'Loki, the log store. In: the log lines and bytes its distributor receives; out: the streams its ingesters hold.',
-        health: 'up{%s}' % at(ns.loki),
-        alerts: ['alertname=~"Loki.*"', kube(ns.loki)],
+        health: 'up{%s%s}' % [at(ns.loki), own('loki')],
+        alerts: ['alertname=~"Loki.*"'] + kubeOf(ns.loki, 'loki'),
         consumes: [
           { title: 'Lines/s', expr: rate('loki_distributor_lines_received_total', ns.loki), unit: 'short' },
           { title: 'Bytes/s', expr: rate('loki_distributor_bytes_received_total', ns.loki), unit: 'Bps' },
         ],
         produces: [{ title: 'Streams', expr: total('loki_ingester_memory_streams', ns.loki), unit: 'short', decimals: 0 }],
         link: boards.loki,
-        pods: 'loki',
+        pods: cfg.pods.loki,
       },
       {
         key: 'tempo',
         title: 'Tempo',
         description: 'Tempo, the trace store. In: the spans its distributor receives; out: the traces live in its ingesters.',
-        health: 'up{%s}' % at(ns.tempo),
-        alerts: ['alertname=~"Tempo.*"', kube(ns.tempo)],
+        health: 'up{%s%s}' % [at(ns.tempo), own('tempo')],
+        alerts: ['alertname=~"Tempo.*"'] + kubeOf(ns.tempo, 'tempo'),
         consumes: [{ title: 'Spans/s', expr: rateOrZero('tempo_distributor_spans_received_total', ns.tempo), unit: 'short' }],
         produces: [{ title: 'Live traces', expr: total('tempo_ingester_live_traces', ns.tempo), unit: 'short', decimals: 0 }],
         link: boards.tempo,
-        pods: 'tempo',
+        pods: cfg.pods.tempo,
       },
       {
         key: 'alerting',
         title: 'Alerting',
         description: 'The Mimir ruler and Alertmanager. In: the rule evaluations per second; out: the alerts firing now (Watchdog aside) and the notifications the ruler sends to Alertmanager.',
-        health: 'up{%s}' % at(ns.mimir),
+        health: 'up{%s%s}' % [at(ns.mimir), own('alerting')],
         alerts: ['alertname=~"Alertmanager.*"'],
         consumes: [{ title: 'Rule evals/s', expr: rate('cortex_prometheus_rule_evaluations_total', ns.mimir), unit: 'short' }],
         produces: [
@@ -164,29 +204,32 @@ local lib = main.lib;
         ],
         link: boards.alerting,
         linkTab: 'alerts',
+        dependsOn: ['mimir'],
       },
       {
         key: 'grafana',
         title: 'Grafana',
         description: 'Grafana. In: the queries it sends its datasources; out: the HTTP requests it serves.',
-        health: 'up{%s}' % at(ns.grafana),
-        alerts: ['alertname=~"Grafana.*"', kube(ns.grafana)],
+        health: 'up{%s%s}' % [at(ns.grafana), own('grafana')],
+        alerts: ['alertname=~"Grafana.*"'] + kubeOf(ns.grafana, 'grafana'),
         consumes: [{ title: 'Datasource queries/s', expr: rate('grafana_datasource_request_total', ns.grafana), unit: 'short', decimals: 2 }],
         produces: [{ title: 'HTTP requests/s', expr: rate('grafana_http_request_duration_seconds_count', ns.grafana), unit: 'reqps', decimals: 2 }],
         link: boards.grafana,
-        pods: 'grafana',
+        pods: cfg.pods.grafana,
+        dependsOn: ['mimir', 'loki', 'tempo'],
       },
       {
         key: 'monitor_tools',
         title: 'monitor-tools',
         description: 'The monitor-tools job that provisions the boards and rules: healthy while its last successful run is recent. Out: the time since that run.',
-        health: '(time() - kube_cronjob_status_last_successful_time{%s}) < bool %d' % [at(ns.monitorTools), cfg.monitorToolsMaxAge],
-        alerts: [kube(ns.monitorTools)],
-        produces: [{ title: 'Since last sync', expr: 'time() - max(kube_cronjob_status_last_successful_time{%s})' % at(ns.monitorTools), unit: 's', decimals: 0 }],
+        health: '(time() - kube_cronjob_status_last_successful_time{%s%s}) < bool %d' % [at(ns.monitorTools), cronjob, cfg.monitorToolsMaxAge],
+        alerts: kubeOf(ns.monitorTools, 'monitorTools'),
+        produces: [{ title: 'Since last sync', expr: 'time() - max(kube_cronjob_status_last_successful_time{%s%s})' % [at(ns.monitorTools), cronjob], unit: 's', decimals: 0 }],
         link: boards.pods,
         linkTab: 'jobs-storage',
         linkParams: 'var-namespace=%s&var-pod=$__all' % ns.monitorTools,
-        pods: 'monitor-tools',
+        pods: cfg.pods.monitorTools,
+        dependsOn: ['grafana', 'alerting'],
       },
     ];
 
@@ -345,7 +388,37 @@ local lib = main.lib;
     };
 
     // what a caller gives itself wins over the preset's
-    local given = { [k]: config[k] for k in ['components', 'rows', 'tabs', 'links', 'description'] if std.objectHas(config, k) };
+    local given = { [k]: config[k] for k in ['components', 'rows', 'tabs', 'links', 'description', 'map', 'mapHeight'] if std.objectHas(config, k) };
+
+    // a site's own parts on the map: extraComponents join the stack (their
+    // dependsOn may name its keys) and extraDependsOn adds arrows from the
+    // preset's components to them, e.g. { mimir: ['kafka', 'buckets'] }
+    local extraDeps = lib.get(config, 'extraDependsOn', {});
+    local all = [
+      c + (if std.objectHas(extraDeps, c.key) then { dependsOn: lib.get(c, 'dependsOn', []) + extraDeps[c.key] } else {})
+      for c in components
+    ] + lib.get(config, 'extraComponents', []);
+
+    // the stack's namespace, from the series stackNamespaceFrom names: the env's
+    // own scrapes, so each board finds its own stack
+    local stackVars = if stackFrom == '' then [] else [
+      variable.query.new('stack_namespace')
+      + variable.query.withRangeValues('namespace', stackFrom)
+      + {
+        spec+: {
+          label: 'Stack namespace',
+          description: 'The namespace of the monitoring stack this board shows.',
+          hide: 'inControlsMenu',
+          skipUrlSync: false,
+          multi: false,
+          includeAll: false,
+          current: { text: '', value: '' },
+          options: [],
+          sort: 'alphabeticalAsc',
+          allowCustomValue: true,
+        },
+      },
+    ];
 
     main.new(
       {
@@ -358,15 +431,15 @@ local lib = main.lib;
         clusterLabel: cl,
         // with the tabs every cluster that sends metrics, so a click can drill
         // into any; without, every cluster a part of the stack runs in
-        clusterMetric: if tabs then 'up' else 'kube_pod_info{namespace=~"%s"}' % std.join('|', std.sort([ns[k] for k in std.objectFields(ns)])),
+        clusterMetric: if tabs then 'up' else 'kube_pod_info{namespace=~"%s"}' % std.join('|', std.set([ns[k] for k in std.objectFields(ns)])),
         defaultCluster: cfg.defaultCluster,
-        podNamespaces: std.join('|', std.sort([ns[k] for k in std.objectFields(ns)])),
+        podNamespaces: std.join('|', std.set([ns[k] for k in std.objectFields(ns)])),
         columns: 4,
-        components: components,
+        components: all,
         rows: if cfg.telemetry then [telemetryRow] else [],
         tabs: if tabs then tel.tabs else [],
-        variables: if tabs then tel.variables else [],
-        description: cfg.dashboardTitle + ': the status of the monitoring stack, a block per component (its status from firing alerts and target health, what it takes in and puts out, a link to its board), the telemetry each cluster sends, the status over time and the pods.'
+        variables: stackVars + (if tabs then tel.variables else []),
+        description: cfg.dashboardTitle + ': the status of the monitoring stack, a block per component (its status from firing alerts and target health, what it takes in and puts out, a link to its board), a map of the components and what each depends on, the telemetry each cluster sends, the status over time and the pods.'
                      + (if tabs then ' The Metrics, Logs, Events and Traces tabs count the telemetry per cluster, job, namespace and service (a click drills down; Job and Namespace sit in the controls menu) and show what is written into each store and read out of it, by whom, and its disk.' else '')
                      + ' The Alerts tab lists what fires.',
       }
