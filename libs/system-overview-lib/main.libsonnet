@@ -283,11 +283,12 @@ local get = lib.get;
     local podGroups = if !withPods then [] else podrows.groups({
       datasource: ds,
       lokiDatasource: cfg.lokiDatasource,
-      kubeSelector: podSel + ', pod=~".*(${app:regex}).*"',
+      // pipe, not regex: a component's pods is a regex itself, which regex would escape
+      kubeSelector: podSel + ', pod=~".*(${app:pipe}).*"',
       // the pod is filtered behind the stream selector: it is a stream label on
       // some Loki setups and structured metadata on others, and a filter reads both
       logSelector: podSel,
-      logFilter: ' | pod=~".*(${app:regex}).*"',
+      logFilter: ' | pod=~".*(${app:pipe}).*"',
       pods: true,
       logs: true,
     });

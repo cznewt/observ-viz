@@ -155,9 +155,12 @@ g.libs.overview.monitoring.new({
 
 The preset assumes each component in a namespace of its own (`namespaces`). A
 stack from one chart, all in one namespace, sets **`podScoped: true`**: each
-component's health and Kubernetes alerts then keep to its pods, by the substrings
-of their names in `pods` (`mimir`, `loki`, `tempo`, `grafana`, `alloy`,
-`mimir-(ruler|alertmanager)` for the alerting, `monitor-tools`).
+component's health and Kubernetes alerts then keep to its pods, by the regexes in
+`pods`, each matching part of their names (`mimir`, `loki`, `tempo`, `grafana`,
+`alloy`, `mimir-(ruler|alertmanager)` for the alerting, `monitor-tools`). Where
+names share a word, spell the workloads out: `loki` also takes the pods of a
+`log-router-loki`, `mimir` those of `mimir-kafka`, e.g.
+`loki-(compactor|distributor|ingester|querier|query-frontend|ruler)`.
 
 **`stackNamespaceFrom`** names a series whose `namespace` label is the stack's,
 e.g. `up{job=~".+/distributor"}`. The board gets a variable `stack_namespace`
@@ -225,7 +228,7 @@ one of its alerts fires.
   consumes: [{ title: 'Samples/s', expr: '...', unit: 'short' }],
   produces: [{ title: 'Active series', expr: '...', unit: 'short' }],
   link: 'observ-viz-svc-mimir',   // board uid; linkTab / linkParams open a tab or set variables
-  pods: 'mimir',                  // pod-name substring for the pod rows
+  pods: 'mimir',                  // a regex matching part of its pod names: the pod rows' filter
   dependsOn: ['storage'],         // keys of the components it needs: the map's arrows
   group: 'Stores',                // a word under its name on the map
 }

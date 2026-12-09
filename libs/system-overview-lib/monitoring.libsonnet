@@ -19,8 +19,8 @@
 // alerting Mimir, monitor-tools Grafana and the ruler. extraComponents /
 // extraDependsOn add a site's own parts and arrows (Kafka, the object storage).
 // A stack whose components share one namespace (one chart) sets podScoped: each
-// component's health and Kubernetes alerts keep to its pods (pods: substrings of
-// their names). stackNamespaceFrom names a series whose namespace label is the
+// component's health and Kubernetes alerts keep to its pods (pods: regexes that
+// match part of their names). stackNamespaceFrom names a series whose namespace label is the
 // stack's: a variable lists it, and every namespace not given defaults to it, so
 // a dev and a prod stack in one cluster each find their own.
 //   g.libs.overview.monitoring.new({ podScoped: true, stackNamespaceFrom: 'up{job=~".+/distributor"}' })
@@ -65,8 +65,10 @@ local variable = import 'custom/variable.libsonnet';
         cluster: 'cluster-detail',
         pods: 'observ-viz-kube-pod',
       },
-      // substrings of each component's pod names: the pod rows' filter, and
-      // with podScoped the selector of its health and Kubernetes alerts
+      // regexes matching part of each component's pod names (a word is one): the
+      // pod rows' filter, and with podScoped the selector of its health and
+      // Kubernetes alerts. Where names share a word, spell the workloads out:
+      // 'loki' also takes a log-router-loki's pods
       pods: {
         alloy: 'alloy',
         mimir: 'mimir',

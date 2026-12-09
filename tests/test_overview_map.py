@@ -167,10 +167,18 @@ def main():
     tile = queries(scoped["elements"]["tile_mimir"])
     check(any('up{cluster=~"$cluster", namespace="$stack_namespace", pod=~".*(mimir).*"}' in q["expr"] for q in tile.values()),
           "podScoped and stackNamespaceFrom: Mimir's health is its pods' in the stack's namespace")
-    check('pod=~\\".*(telemetry-stack-alloy).*\\"' in text, "pods overrides a component's pod-name substring")
+    check('pod=~\\".*(telemetry-stack-alloy).*\\"' in text, "pods overrides a component's pod-name regex")
     check(all('%s=~\\".*(mimir).*\\"' % label in text for label in ("pod", "deployment", "statefulset")), "the Kubernetes alerts keep to the component's pods and workloads")
     names = [v["spec"]["name"] for v in scoped["variables"]]
     check("stack_namespace" in names and names.index("stack_namespace") > names.index("cluster"), "the stack_namespace variable, after the cluster's")
+    # a component's pods is a regex: the pod rows join the selected ones unescaped (${app:regex} would escape them)
+    spelled = ev("""g.libs.overview.monitoring.new({ podScoped: true, pods: { loki: 'loki-(ingester|querier)' } }).grafana.dashboard.toResource().spec""")
+    app = next(v["spec"] for v in spelled["variables"] if v["spec"]["name"] == "app")
+    rows = json.dumps(spelled)
+    check("loki-(ingester|querier)" in [o["value"] for o in app["options"]] and "${app:pipe}" in rows and "${app:regex}" not in rows,
+          "pods takes a regex: the pod rows read the selected components' unescaped")
+    check(any('pod=~".*(loki-(ingester|querier)).*"' in q["expr"] for q in queries(spelled["elements"]["tile_loki"]).values()),
+          "and Loki's health keeps to the pods it spells out")
     schema_ok("the scoped Monitoring board", scoped)
     extra = ev("""g.libs.overview.monitoring.new({ extraComponents: [{ key: 'kafka', title: 'Kafka', health: 'up{job="kafka"}' }],
       extraDependsOn: { mimir: ['kafka'] } }).grafana.dashboard.toResource().spec""")
