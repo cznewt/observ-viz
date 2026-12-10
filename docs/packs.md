@@ -105,7 +105,7 @@ its tile's colour, with an arrow to every component it needs.
 
 | Library | System |
 | --- | --- |
-| `overview.monitoring` | the monitoring stack: Alloy, Mimir, Loki, Tempo, alerting, Grafana, monitor-tools, and a Telemetry flow row (what each cluster sends, metrics / logs / traces into the stores, what they reject, the largest sources); Metrics, Logs, Events and Traces tabs count the telemetry per cluster, job, namespace and service, drill into it (Job and Namespace filters, Metrics and Logs Drilldown) and show what each store writes, what is read out of it and by whom, and its disk |
+| `overview.monitoring` | the monitoring stack: Alloy, Mimir, Loki, Tempo, alerting, Grafana, monitor-tools, with a map of what each needs (a site adds its own parts; `podScoped` and `stackNamespaceFrom` for a stack in one namespace, or two stacks in one cluster), and a Telemetry flow row (what each cluster sends, metrics / logs / traces into the stores, what they reject, the largest sources); Metrics, Logs, Events and Traces tabs count the telemetry per cluster, job, namespace and service, drill into it (Job and Namespace filters, Metrics and Logs Drilldown) and show what each store writes, what is read out of it and by whom, and its disk |
 | `overview.kubernetes` | the Kubernetes control plane: API server, etcd, scheduler, controller manager, CoreDNS, kubelets, kube-proxy; its map shows what each talks to, and `extraComponents` / `extraDependsOn` add a site's own parts (the hypervisors, the storage) |
 | `overview.system` | your own: `components: [...]` is required (the library's README documents a component) |
 
@@ -218,6 +218,7 @@ five requests a second and one doing five thousand.
 | `runtimes` | `golang`, `jvm`, `python`, `dotnet`, `nodejs` |
 | `infra` | `prometheus` |
 | `messageBus` | `strimzi.kafka`, `strimzi.kraft`, `strimzi.consumerLag`, `strimzi.operators` (strimzi-observ-lib) — Kafka run by Strimzi: brokers, the KRaft quorum, consumer lag, the operators |
+| `storage` | `ceph` (ceph-observ-lib, under Ceph's LGPL-2.1 or LGPL-3: a port of Ceph's ceph-mixin) — Ceph clusters by their cluster label: health, monitors, managers, OSDs and their latency, placement groups, pools, hosts; Ceph's 99 alerts unchanged |
 | _cross-cutting_ | `alerts` (alerts-observ-lib), `logs` (logs-lib) — signals + annotations + reusable panels, built on common-lib |
 | _Sentry_ | `sentry` (sentry-lib) — errors, issues, events, performance, release health and usage from the Sentry datasource |
 

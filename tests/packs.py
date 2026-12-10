@@ -34,6 +34,7 @@ PACKS = [
     "logs",
     "sentry",
     "messageBus.strimzi.kafka", "messageBus.strimzi.kraft", "messageBus.strimzi.consumerLag", "messageBus.strimzi.operators",
+    "storage.ceph",
 ]
 
 # Packs whose Overview Instances table still shows one of several series per

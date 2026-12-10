@@ -37,7 +37,7 @@ only the count shows while nothing fires.
 
 | Library | Board | Components |
 |---|---|---|
-| `overview.monitoring` | Platform / Monitoring / Monitoring overview | Alloy, Mimir, Loki, Tempo, Alerting (Mimir ruler + Alertmanager), Grafana, monitor-tools; a Telemetry flow row; Metrics, Logs, Events and Traces tabs |
+| `overview.monitoring` | Platform / Monitoring / Monitoring overview | Alloy, Mimir, Loki, Tempo, Alerting (Mimir ruler + Alertmanager), Grafana, monitor-tools; a map of what each needs, which a site extends with its own parts; a Telemetry flow row; Metrics, Logs, Events and Traces tabs |
 | `overview.kubernetes` | Platform / Kubernetes / Kubernetes system overview | API server, etcd, scheduler, controller manager, CoreDNS, kubelets, kube-proxy; a map of what each talks to, which a site extends with its own parts |
 | `overview.system` | your own | `components: [...]` (required), see `main.libsonnet` |
 
@@ -135,6 +135,40 @@ Metrics and Logs Drilldown apps for those links. `errorLevels` and
 `warningLevels` are the detected levels that count as errors and warnings;
 `telemetryTabs: false` drops the tabs.
 
+## The stack's map and namespaces (`overview.monitoring`)
+
+Its map draws what each component needs: Alloy sends to Mimir, Loki and Tempo,
+Grafana reads them, the alerting evaluates in Mimir, and monitor-tools applies
+the boards to Grafana and the rules to the ruler. A site adds its own parts and
+arrows as on the Kubernetes overview, e.g. the Kafka Mimir writes through and the
+object storage:
+
+```jsonnet
+g.libs.overview.monitoring.new({
+  extraComponents: [
+    { key: 'kafka', title: 'Kafka', health: 'kube_pod_status_ready{namespace="$stack_namespace", pod=~"kafka-.*", condition="true"}' },
+    { key: 'buckets', title: 'Object storage' },
+  ],
+  extraDependsOn: { mimir: ['kafka', 'buckets'], loki: ['buckets'], tempo: ['buckets'] },
+})
+```
+
+The preset assumes each component in a namespace of its own (`namespaces`). A
+stack from one chart, all in one namespace, sets **`podScoped: true`**: each
+component's health and Kubernetes alerts then keep to its pods, by the regexes in
+`pods`, each matching part of their names (`mimir`, `loki`, `tempo`, `grafana`,
+`alloy`, `mimir-(ruler|alertmanager)` for the alerting, `monitor-tools`). Where
+names share a word, spell the workloads out: `loki` also takes the pods of a
+`log-router-loki`, `mimir` those of `mimir-kafka`, e.g.
+`loki-(compactor|distributor|ingester|querier|query-frontend|ruler)`.
+
+**`stackNamespaceFrom`** names a series whose `namespace` label is the stack's,
+e.g. `up{job=~".+/distributor"}`. The board gets a variable `stack_namespace`
+listing them, in its controls menu, and every namespace the config doesn't give
+becomes `$stack_namespace`. Two stacks in one cluster, a dev and a prod one, each
+scraping only its own namespace, then each show their own on the same board:
+kube-state-metrics, which covers every namespace, is read for the picked one only.
+
 ## Control-plane health (`overview.kubernetes`)
 
 The API server, CoreDNS and the kubelets are healthy while their scrape target
@@ -194,7 +228,7 @@ one of its alerts fires.
   consumes: [{ title: 'Samples/s', expr: '...', unit: 'short' }],
   produces: [{ title: 'Active series', expr: '...', unit: 'short' }],
   link: 'observ-viz-svc-mimir',   // board uid; linkTab / linkParams open a tab or set variables
-  pods: 'mimir',                  // pod-name substring for the pod rows
+  pods: 'mimir',                  // a regex matching part of its pod names: the pod rows' filter
   dependsOn: ['storage'],         // keys of the components it needs: the map's arrows
   group: 'Stores',                // a word under its name on the map
 }

@@ -15,7 +15,14 @@ jobs:
         with:
           python-version: '3.12'
       - name: install
-        run: pip install --quiet jsonnet jsonschema
+        run: pip install --quiet jsonnet jsonschema pyyaml
+      # promtool for Ceph's alert tests (tests/test_ceph_alerts.py), checked against Prometheus's sha256sums.txt
+      - name: install promtool 3.5.0
+        run: |
+          curl -fsSL -o /tmp/prometheus.tar.gz https://github.com/prometheus/prometheus/releases/download/v3.5.0/prometheus-3.5.0.linux-amd64.tar.gz
+          echo "e811827af26d822afb09a4f28314f61b618b12cff5369835a67f674d8b46f39a  /tmp/prometheus.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/prometheus.tar.gz -C /tmp prometheus-3.5.0.linux-amd64/promtool
+          sudo install -m 0755 /tmp/prometheus-3.5.0.linux-amd64/promtool /usr/local/bin/promtool
       - name: compile examples (+ structural checks)
         run: python3 tests/compile.py
       - name: render observ-lib packs
@@ -28,5 +35,9 @@ jobs:
         run: python3 tests/test_vars.py
       - name: Sentry query builders + board (grafana-sentry-datasource)
         run: python3 tests/test_sentry.py
+      - name: system overview maps
+        run: python3 tests/test_overview_map.py
+      - name: Ceph's alerts, unchanged, and Ceph's own promtool tests on them
+        run: REQUIRE_PROMTOOL=1 python3 tests/test_ceph_alerts.py
       - name: generator parity + schema cross-check
         run: PYTHONPATH=generator python3 -m observ_viz_gen --check

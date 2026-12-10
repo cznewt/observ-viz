@@ -87,7 +87,7 @@ local ann(r, k) = std.get(std.get(r, 'annotations', {{}}), k, '');
   panels: if std.objectHas(l.grafana, 'groups') || !std.objectHas(l.grafana, 'panels') then [] else std.objectFields(l.grafana.panels),
   // u the rule's runbook_url (a written runbook, else the alert's page on the
   // docs site), rb the runbook the board's Runbooks tab shows
-  alerts: [{{ n: r.alert, sev: std.get(r.labels, 'severity', ''), f: r['for'], e: r.expr,
+  alerts: [{{ n: r.alert, sev: std.get(r.labels, 'severity', ''), f: std.get(r, 'for', ''), e: r.expr,
              s: ann(r, 'summary'), d: ann(r, 'description'), u: ann(r, 'runbook_url'), rb: runbook.of(r) }}
            for grp in (if std.objectHas(l, 'prometheus') then l.prometheus.alerts else []) for r in grp.rules],
   records: [{{ n: r.record, e: r.expr }}

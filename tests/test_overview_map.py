@@ -11,10 +11,14 @@ components and what each depends on.
   and one with `health` keeps the status expression it had before the map;
 - the Kubernetes preset draws its control plane, and a site's
   extraComponents / extraDependsOn add nodes and arrows;
+- the Monitoring preset draws what its components need; with podScoped each
+  component's health and Kubernetes alerts keep to its pods, and with
+  stackNamespaceFrom its namespaces are a variable's;
 - the boards are schema-valid (v2beta1).
 """
 import json
 import os
+import re
 import sys
 
 import _jsonnet
@@ -148,6 +152,39 @@ def main():
     check('"id", "kubelet->hypervisors"' in sq["edges"]["expr"] and '"id", "kubelet->apiserver"' in sq["edges"]["expr"], "extraDependsOn adds to the preset's arrows")
     check("map" not in ev("g.libs.overview.kubernetes.new({ map: false }).grafana.dashboard.toResource().spec")["elements"], "map: false drops the preset's map")
     schema_ok("the Kubernetes board with site parts", site)
+
+    print("== the Monitoring preset")
+    mon = ev("g.libs.overview.monitoring.new({}).grafana.dashboard.toResource().spec")
+    mq = queries(mon["elements"]["map"])
+    arrows = sorted(re.findall(r'"id", "([a-z_]+->[a-z_]+)"', mq["edges"]["expr"]))
+    check(arrows == ["alerting->mimir", "alloy->loki", "alloy->mimir", "alloy->tempo", "grafana->loki", "grafana->mimir", "grafana->tempo",
+                     "monitor_tools->alerting", "monitor_tools->grafana"], "Alloy and Grafana need the stores, the alerting Mimir, monitor-tools Grafana and the ruler")
+    check(any('namespace="infra-mimir"}' in q["expr"] for q in queries(mon["elements"]["tile_mimir"]).values()) and "stack_namespace" not in json.dumps(mon),
+          "by default the namespaces are the preset's, without the variable, and the health is the namespace's")
+    scoped = ev("""g.libs.overview.monitoring.new({ podScoped: true, stackNamespaceFrom: 'up{job=~".+/distributor"}',
+      pods: { alloy: 'telemetry-stack-alloy' } }).grafana.dashboard.toResource().spec""")
+    text = json.dumps(scoped)
+    tile = queries(scoped["elements"]["tile_mimir"])
+    check(any('up{cluster=~"$cluster", namespace="$stack_namespace", pod=~".*(mimir).*"}' in q["expr"] for q in tile.values()),
+          "podScoped and stackNamespaceFrom: Mimir's health is its pods' in the stack's namespace")
+    check('pod=~\\".*(telemetry-stack-alloy).*\\"' in text, "pods overrides a component's pod-name regex")
+    check(all('%s=~\\".*(mimir).*\\"' % label in text for label in ("pod", "deployment", "statefulset")), "the Kubernetes alerts keep to the component's pods and workloads")
+    names = [v["spec"]["name"] for v in scoped["variables"]]
+    check("stack_namespace" in names and names.index("stack_namespace") > names.index("cluster"), "the stack_namespace variable, after the cluster's")
+    # a component's pods is a regex: the pod rows join the selected ones unescaped (${app:regex} would escape them)
+    spelled = ev("""g.libs.overview.monitoring.new({ podScoped: true, pods: { loki: 'loki-(ingester|querier)' } }).grafana.dashboard.toResource().spec""")
+    app = next(v["spec"] for v in spelled["variables"] if v["spec"]["name"] == "app")
+    rows = json.dumps(spelled)
+    check("loki-(ingester|querier)" in [o["value"] for o in app["options"]] and "${app:pipe}" in rows and "${app:regex}" not in rows,
+          "pods takes a regex: the pod rows read the selected components' unescaped")
+    check(any('pod=~".*(loki-(ingester|querier)).*"' in q["expr"] for q in queries(spelled["elements"]["tile_loki"]).values()),
+          "and Loki's health keeps to the pods it spells out")
+    schema_ok("the scoped Monitoring board", scoped)
+    extra = ev("""g.libs.overview.monitoring.new({ extraComponents: [{ key: 'kafka', title: 'Kafka', health: 'up{job="kafka"}' }],
+      extraDependsOn: { mimir: ['kafka'] } }).grafana.dashboard.toResource().spec""")
+    eq = queries(extra["elements"]["map"])
+    check('"id", "kafka"' in eq["nodes"]["expr"] and '"id", "mimir->kafka"' in eq["edges"]["expr"], "a site's part and its arrow from Mimir")
+    check("map" not in ev("g.libs.overview.monitoring.new({ map: false }).grafana.dashboard.toResource().spec")["elements"], "map: false drops the preset's map")
 
     print("\n%d check(s) failed." % len(FAILS) if FAILS else "\nall map checks passed.")
     sys.exit(1 if FAILS else 0)
