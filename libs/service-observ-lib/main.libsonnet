@@ -551,10 +551,15 @@ local stateMappings(m) = [{ type: 'value', options: m }];
            title: 'Logs',
            // no marker metric: shown when any query returns lines. Each row
            // follows its platform: pod logs and Kubernetes events where the
-           // service runs in kube, the journal where it is a systemd unit.
-           local kubeWhen = if cfg.kubernetes.enabled then { when: 'has_kubernetes' } else {},
-           local systemdWhen = if cfg.systemd.enabled then { when: 'has_systemd' } else {},
-           groups: [
+           // service runs in kube, the journal where it is a systemd unit. A
+           // platform switched off drops its rows; with both off every row
+           // stays, unconditioned.
+           local kube = cfg.kubernetes.enabled,
+           local systemd = cfg.systemd.enabled,
+           local neither = !kube && !systemd,
+           local kubeWhen = if kube then { when: 'has_kubernetes' } else {},
+           local systemdWhen = if systemd then { when: 'has_systemd' } else {},
+           groups: (if kube || neither then [
              { title: 'Pod logs', width: 24, height: 10, elements: {
                l01_pod: panel.logs.new('Pod logs') + panel.withDescription(signals.logs_pod._description) + panel.logs.withTargets([signals.logs_pod.asTarget()]),
              } } + kubeWhen,
@@ -563,10 +568,11 @@ local stateMappings(m) = [{ type: 'value', options: m }];
                            + panel.withDescription('Kubernetes events for the selected pods and the workload objects that own them, one line per event: type, kind/name, reason and message.')
                            + panel.logs.withTargets([query.loki.new('${loki_datasource}', kubeEvents('') + ' | logfmt | line_format "{{.type}} {{.kind}}/{{.name}} {{.reason}}: {{.msg}}"')]),
              } } + kubeWhen,
+           ] else []) + (if systemd || neither then [
              { title: 'Journal', width: 24, height: 10, elements: {
                l03_journal: panel.logs.new('Journal') + panel.withDescription(signals.logs_journal._description) + panel.logs.withTargets([signals.logs_journal.asTarget()]),
              } } + systemdWhen,
-           ],
+           ] else []),
          }] else [])
       + (if cfg.backstage.enabled then [{
            title: 'Component',
