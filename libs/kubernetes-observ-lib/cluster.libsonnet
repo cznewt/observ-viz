@@ -40,6 +40,14 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       ruleSelector: '',  // static label filter for the alerting/recording rules
       nodesMissingSelector: '',  // nodes KubeNodesMissing counts, e.g. 'node=~".*worker.*"'
       nodesMissingRatio: 0.75,  // KubeNodesMissing fires below this share of the nodes seen 1-2h ago
+      // Critical copies of the workload alerts for the workloads that matter most, each a label
+      // selector ('' = off), e.g. 'namespace=~"shop-prd|payments"'. The warning alerts above
+      // stay as they are; these page sooner and only for their scope (group kubernetes-apps-critical).
+      criticalCrashLooping: '',  // KubePodCrashLoopingCritical
+      criticalPodNotReady: '',  // KubePodNotReadyCritical: readiness, not Job pods, not finished pods
+      criticalPodNotReadyFor: '20m',
+      criticalDeploymentReplicas: '',  // KubeDeploymentReplicasMissingCritical
+      criticalStatefulSetReplicas: '',  // KubeStatefulSetReplicasMissingCritical
       // control-plane scrape jobs (regexes): k8s-monitoring's names, then the mixin defaults
       apiserverJob: 'integrations/kubernetes/kube-apiserver|apiserver|kube-apiserver',
       kubeletJob: 'integrations/kubernetes/kubelet|kubelet',
@@ -218,7 +226,45 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       ' unless on (cluster, namespace, persistentvolumeclaim) kube_persistentvolumeclaim_access_mode{access_mode="ReadOnlyMany"' + rsComma + '} == 1'
       + ' unless on (cluster, namespace, persistentvolumeclaim) kube_persistentvolumeclaim_labels{label_excluded_from_alerts="true"' + rsComma + '} == 1';
     local clientCertTtl = 'histogram_quantile(0.01, sum without (namespace, service, endpoint) (rate(apiserver_client_certificate_expiration_seconds_bucket' + api('') + '[5m])))';
-    local alerts = [
+    // the critical scopes: a selector plus the rule selector, comma-joined
+    local crit(sel) = sel + rsComma;
+    local podKey = 'cluster, namespace, pod';
+    local criticalRules =
+      (if cfg.criticalCrashLooping != '' then [
+         alert.rule.new('KubePodCrashLoopingCritical',
+                        'max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff", ' + crit(cfg.criticalCrashLooping) + '}[5m]) >= 1',
+                        '5m',
+                        'critical',
+                        {},
+                        { summary: 'A critical pod is crash looping.', description: '{{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }}) is in CrashLoopBackOff.' }),
+       ] else [])
+      + (if cfg.criticalPodNotReady != '' then [
+           alert.rule.new('KubePodNotReadyCritical',
+                          '(max by (' + podKey + ') (kube_pod_status_ready{condition=~"false|unknown", ' + crit(cfg.criticalPodNotReady) + '}) == 1)'
+                          + ' unless on (' + podKey + ') max by (' + podKey + ') (kube_pod_owner{owner_kind="Job"' + rsComma + '})'
+                          + ' unless on (' + podKey + ') (max by (' + podKey + ') (kube_pod_status_phase{phase=~"Succeeded|Failed"' + rsComma + '}) == 1)',
+                          cfg.criticalPodNotReadyFor,
+                          'critical',
+                          {},
+                          { summary: 'A critical pod is not ready.', description: '{{ $labels.namespace }}/{{ $labels.pod }} has not been ready for ' + cfg.criticalPodNotReadyFor + '.' }),
+         ] else [])
+      + (if cfg.criticalDeploymentReplicas != '' then [
+           alert.rule.new('KubeDeploymentReplicasMissingCritical',
+                          'kube_deployment_spec_replicas{' + crit(cfg.criticalDeploymentReplicas) + '} > kube_deployment_status_replicas_available{' + crit(cfg.criticalDeploymentReplicas) + '}',
+                          '10m',
+                          'critical',
+                          {},
+                          { summary: 'A critical deployment is missing replicas.', description: '{{ $labels.namespace }}/{{ $labels.deployment }} has fewer available replicas than it wants.' }),
+         ] else [])
+      + (if cfg.criticalStatefulSetReplicas != '' then [
+           alert.rule.new('KubeStatefulSetReplicasMissingCritical',
+                          'kube_statefulset_replicas{' + crit(cfg.criticalStatefulSetReplicas) + '} > kube_statefulset_status_replicas_ready{' + crit(cfg.criticalStatefulSetReplicas) + '}',
+                          '10m',
+                          'critical',
+                          {},
+                          { summary: 'A critical statefulset is missing ready replicas.', description: '{{ $labels.namespace }}/{{ $labels.statefulset }} has fewer ready replicas than it wants.' }),
+         ] else []);
+    local alerts = (if std.length(criticalRules) > 0 then [alert.rule.group('kubernetes-apps-critical', criticalRules)] else []) + [
       alert.rule.group('kubernetes-apps', [
         alert.rule.new('KubePodCrashLooping',
                        'max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"' + rsComma + '}[5m]) >= 1',

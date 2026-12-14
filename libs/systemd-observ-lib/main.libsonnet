@@ -77,6 +77,10 @@ local unitElements(signals, prefix='') = {
       // unit-name regex shown; the collector-side allowlist decides what is exported.
       unit: '.*',
       ruleSelector: '',
+      // SystemdUnitInactive: units that must be active wherever they exist (a name regex,
+      // '' = off), e.g. 'haproxy.service|keepalived.service'
+      requiredUnits: '',
+      requiredUnitsFor: '5m',
       docTabs: true,
       // the shared tabbed board: Overview + a tab per signal group
       tabbed: true,
@@ -123,6 +127,16 @@ local unitElements(signals, prefix='') = {
           {},
           { summary: 'systemd unit {{ $labels.name }} on {{ $labels.instance }} is failed.' }
         ),
+      ] + (if cfg.requiredUnits != '' then [
+        alert.rule.new(
+          'SystemdUnitInactive',
+          'node_systemd_unit_state{state="active", name=~"' + cfg.requiredUnits + '"' + rsComma + '} == 0',
+          cfg.requiredUnitsFor,
+          'critical',
+          {},
+          { summary: 'A required systemd unit is not running.', description: 'systemd unit {{ $labels.name }} on {{ $labels.instance }} is not active.' }
+        ),
+      ] else []) + [
         alert.rule.new(
           'SystemdUnitRestarting',
           'increase(node_systemd_service_restart_total' + rsBrace + '[15m]) > 2',

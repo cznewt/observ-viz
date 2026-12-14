@@ -1,0 +1,272 @@
+# promtool unit tests for the alerts the libs add when their scopes are configured
+# (rendered by tests/test_scoped_alerts.py with the configs in it). Series are kept
+# constant over the whole test, so Prometheus 3's left-open ranges don't matter.
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+tests:
+  # kubernetes.cluster critical scopes: namespace "crit" pages, "other" doesn't
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_waiting_reason{cluster="k", namespace="crit", pod="a", container="c", reason="CrashLoopBackOff"}'
+        values: '1x30'
+      - series: 'kube_pod_container_status_waiting_reason{cluster="k", namespace="other", pod="b", container="c", reason="CrashLoopBackOff"}'
+        values: '1x30'
+      # not ready: a server pod (alerts), a Job pod and a finished pod (don't)
+      - series: 'kube_pod_status_ready{cluster="k", namespace="crit", pod="srv", condition="false"}'
+        values: '1x30'
+      - series: 'kube_pod_status_ready{cluster="k", namespace="crit", pod="job-x", condition="false"}'
+        values: '1x30'
+      - series: 'kube_pod_owner{cluster="k", namespace="crit", pod="job-x", owner_kind="Job"}'
+        values: '1x30'
+      - series: 'kube_pod_status_ready{cluster="k", namespace="crit", pod="done", condition="unknown"}'
+        values: '1x30'
+      - series: 'kube_pod_status_phase{cluster="k", namespace="crit", pod="done", phase="Succeeded"}'
+        values: '1x30'
+      - series: 'kube_pod_status_ready{cluster="k", namespace="other", pod="srv", condition="false"}'
+        values: '1x30'
+      - series: 'kube_deployment_spec_replicas{cluster="k", namespace="crit", deployment="api"}'
+        values: '3x30'
+      - series: 'kube_deployment_status_replicas_available{cluster="k", namespace="crit", deployment="api"}'
+        values: '2x30'
+      - series: 'kube_statefulset_replicas{cluster="k", namespace="crit", statefulset="db"}'
+        values: '3x30'
+      - series: 'kube_statefulset_status_replicas_ready{cluster="k", namespace="crit", statefulset="db"}'
+        values: '3x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: KubePodCrashLoopingCritical
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: k, namespace: crit, pod: a, container: c, reason: CrashLoopBackOff }
+            exp_annotations:
+              summary: A critical pod is crash looping.
+              description: crit/a (c) is in CrashLoopBackOff.
+              runbook_url: RUNBOOK(KubePodCrashLoopingCritical)
+      - eval_time: 25m
+        alertname: KubePodNotReadyCritical
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: k, namespace: crit, pod: srv }
+            exp_annotations:
+              summary: A critical pod is not ready.
+              description: crit/srv has not been ready for 20m.
+              runbook_url: RUNBOOK(KubePodNotReadyCritical)
+      - eval_time: 15m
+        alertname: KubeDeploymentReplicasMissingCritical
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: k, namespace: crit, deployment: api }
+            exp_annotations:
+              summary: A critical deployment is missing replicas.
+              description: crit/api has fewer available replicas than it wants.
+              runbook_url: RUNBOOK(KubeDeploymentReplicasMissingCritical)
+      - eval_time: 15m
+        alertname: KubeStatefulSetReplicasMissingCritical
+        exp_alerts: []
+
+  # kube-state-metrics: down in cluster a, gone from discovery in cluster b, up in c
+  - interval: 1m
+    input_series:
+      - series: 'up{cluster="a", job="integrations/kubernetes/kube-state-metrics", instance="i"}'
+        values: '0x20'
+      - series: 'up{cluster="b", job="kube-state-metrics", instance="i"}'
+        values: '1x5'
+      - series: 'up{cluster="c", job="kube-state-metrics", instance="i"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: KubeStateMetricsDown
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: a }
+            exp_annotations:
+              summary: kube-state-metrics is down.
+              description: 'kube-state-metrics in a is not scraped: every alert on Kubernetes objects (pods, deployments, jobs) is blind until it is back.'
+              runbook_url: RUNBOOK(KubeStateMetricsDown)
+          - exp_labels: { severity: critical, cluster: b }
+            exp_annotations:
+              summary: kube-state-metrics is down.
+              description: 'kube-state-metrics in b is not scraped: every alert on Kubernetes objects (pods, deployments, jobs) is blind until it is back.'
+              runbook_url: RUNBOOK(KubeStateMetricsDown)
+
+  # Vault: vault-1 sealed (not ready), vault-0 ready
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{cluster="k", namespace="vault", pod="vault-0", condition="true"}'
+        values: '1x15'
+      - series: 'kube_pod_status_ready{cluster="k", namespace="vault", pod="vault-1", condition="true"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: VaultPodNotReady
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: k, namespace: vault, pod: vault-1 }
+            exp_annotations:
+              summary: A Vault server pod is sealed or down.
+              description: 'Vault server vault/vault-1 has not been ready for 5 minutes. A restarted server comes back sealed and stays so until someone unseals it (vault operator unseal).'
+              runbook_url: RUNBOOK(VaultPodNotReady)
+
+  # Postgres operator: no ready primary, a failed and a stale backup, memory near the limit
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_labels{cluster="k", namespace="db", pod="pg-instance1-a", label_postgres_operator_crunchydata_com_cluster="pg", label_postgres_operator_crunchydata_com_role="primary"}'
+        values: '1x20'
+      - series: 'kube_pod_labels{cluster="k", namespace="db", pod="pg-instance1-b", label_postgres_operator_crunchydata_com_cluster="pg", label_postgres_operator_crunchydata_com_role="replica"}'
+        values: '1x20'
+      - series: 'kube_pod_status_ready{cluster="k", namespace="db", pod="pg-instance1-a", condition="true"}'
+        values: '0x20'
+      - series: 'kube_pod_status_ready{cluster="k", namespace="db", pod="pg-instance1-b", condition="true"}'
+        values: '1x20'
+      - series: 'kube_job_status_failed{cluster="k", namespace="db", job_name="pg-backup-abcd"}'
+        values: '1x20'
+      - series: 'container_memory_working_set_bytes{cluster="k", namespace="db", pod="pg-instance1-a", container="database"}'
+        values: '900x20'
+      - series: 'kube_pod_container_resource_limits{cluster="k", namespace="db", pod="pg-instance1-a", container="database", resource="memory"}'
+        values: '1000x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PostgresOperatorNoPrimary
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: k, namespace: db }
+            exp_annotations:
+              summary: The Postgres cluster has no ready primary.
+              description: 'PostgresCluster db/pg has pods but none of them is a ready primary: writes fail until Patroni elects one.'
+              runbook_url: RUNBOOK(PostgresOperatorNoPrimary)
+      - eval_time: 5m
+        alertname: PostgresOperatorBackupFailed
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: k, namespace: db, job_name: pg-backup-abcd }
+            exp_annotations:
+              summary: A Postgres backup failed.
+              description: pgBackRest job db/pg-backup-abcd failed.
+              runbook_url: RUNBOOK(PostgresOperatorBackupFailed)
+      - eval_time: 15m
+        alertname: PostgresOperatorMemoryHigh
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: k, namespace: db, pod: pg-instance1-a }
+            exp_annotations:
+              summary: A Postgres instance is near its memory limit.
+              description: 'db/pg-instance1-a uses 90% of its memory limit; an OOM kill restarts it and, on the primary, fails over.'
+              runbook_url: RUNBOOK(PostgresOperatorMemoryHigh)
+  # completed at time 0: stale (30h) from 30h on, firing 15m later
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_status_completion_time{cluster="k", namespace="db", job_name="pg-backup-0000"}'
+        values: '0x1900'
+    alert_rule_test:
+      - eval_time: 29h
+        alertname: PostgresOperatorBackupStale
+        exp_alerts: []
+      - eval_time: 31h
+        alertname: PostgresOperatorBackupStale
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: k, namespace: db }
+            exp_annotations:
+              summary: The Postgres backups are stale.
+              description: No pgBackRest job of PostgresCluster db/pg completed in the last 30 hours.
+              runbook_url: RUNBOOK(PostgresOperatorBackupStale)
+
+  # MySQL: one Galera member's exporter down, the cluster down to 2 of 3
+  - interval: 1m
+    input_series:
+      - series: 'up{cluster="g", job="mysql", instance="m1"}'
+        values: '1x20'
+      - series: 'up{cluster="g", job="mysql", instance="m2"}'
+        values: '1x20'
+      - series: 'up{cluster="g", job="mysql", instance="m3"}'
+        values: '1 1 1 0x17'
+      - series: 'mysql_up{cluster="g", job="mysql", instance="m1"}'
+        values: '1x20'
+      - series: 'mysql_up{cluster="g", job="mysql", instance="m2"}'
+        values: '1x20'
+      - series: 'mysql_up{cluster="g", job="mysql", instance="m3"}'
+        values: '1 1 1'
+      - series: 'mysql_global_status_wsrep_cluster_size{cluster="g", job="mysql", instance="m1"}'
+        values: '3 3 3 2x17'
+      - series: 'mysql_global_status_wsrep_cluster_size{cluster="g", job="mysql", instance="m2"}'
+        values: '3 3 3 2x17'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MysqlExporterDown
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: g, job: mysql, instance: m3 }
+            exp_annotations:
+              summary: The MySQL exporter on m3 is down.
+              description: 'The mysqld exporter m3 is not scraped: the database may be down with its host, and its alerts are blind.'
+              runbook_url: RUNBOOK(MysqlExporterDown)
+      - eval_time: 15m
+        alertname: MysqlGaleraClusterDegraded
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: g }
+            exp_annotations:
+              summary: The Galera cluster is degraded.
+              description: Only 2 of 3 Galera members are reachable or in the cluster.
+              runbook_url: RUNBOOK(MysqlGaleraClusterDegraded)
+
+  # systemd required units, node_exporter down, HAProxy
+  - interval: 1m
+    input_series:
+      - series: 'node_systemd_unit_state{instance="lb1", job="node", name="haproxy.service", state="active"}'
+        values: '0x15'
+      - series: 'node_systemd_unit_state{instance="lb2", job="node", name="haproxy.service", state="active"}'
+        values: '1x15'
+      - series: 'node_systemd_unit_state{instance="lb1", job="node", name="cron.service", state="active"}'
+        values: '0x15'
+      - series: 'up{instance="h1", job="node"}'
+        values: '1 1 0x13'
+      - series: 'node_uname_info{instance="h1", job="node", nodename="h1"}'
+        values: '1 1'
+      - series: 'up{instance="lb1", job="haproxy"}'
+        values: '1x15'
+      - series: 'haproxy_process_start_time_seconds{instance="lb1", job="haproxy"}'
+        values: '1x15'
+      - series: 'haproxy_backend_active_servers{instance="lb1", job="haproxy", proxy="web"}'
+        values: '0x15'
+      - series: 'haproxy_backend_backup_servers{instance="lb1", job="haproxy", proxy="web"}'
+        values: '0x15'
+      - series: 'haproxy_backend_active_servers{instance="lb1", job="haproxy", proxy="stats"}'
+        values: '0x15'
+      - series: 'haproxy_backend_backup_servers{instance="lb1", job="haproxy", proxy="stats"}'
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SystemdUnitInactive
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: lb1, job: node, name: haproxy.service, state: active }
+            exp_annotations:
+              summary: A required systemd unit is not running.
+              description: systemd unit haproxy.service on lb1 is not active.
+              runbook_url: RUNBOOK(SystemdUnitInactive)
+      - eval_time: 10m
+        alertname: NodeExporterDown
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: h1, job: node }
+            exp_annotations:
+              summary: A host or its node_exporter is unreachable.
+              description: 'node_exporter h1 (job node) has not been scraped for 3m: the host is down or unreachable.'
+              runbook_url: RUNBOOK(NodeExporterDown)
+      - eval_time: 10m
+        alertname: HaproxyDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HaproxyBackendNoServers
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: lb1, proxy: web }
+            exp_annotations:
+              summary: An HAProxy backend has no servers.
+              description: 'Backend web on lb1 has no active or backup server left: every request to it fails.'
+              runbook_url: RUNBOOK(HaproxyBackendNoServers)
+
+  # cert-manager at 7 days, critical
+  - interval: 1m
+    input_series:
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="n", name="soon"}'
+        values: '432000x150'
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="n", name="later"}'
+        values: '1000000x150'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: CertManagerCertExpirySoon
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: n, name: soon }
+            exp_annotations:
+              summary: A certificate expires soon.
+              description: Certificate n/soon expires in 4d 22h 0m 0s and has not been renewed.
+              runbook_url: RUNBOOK(CertManagerCertExpirySoon)

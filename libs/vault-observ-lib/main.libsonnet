@@ -37,6 +37,10 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       varMetric: 'vault_core_unsealed',
       varLabels: ['cluster', 'instance'],
       ruleSelector: '',
+      // VaultPodNotReady, for a Vault on Kubernetes that exports no telemetry: a selector for its
+      // server pods ('' = off), e.g. 'namespace="vault", pod=~"vault-[0-9]+"'. The chart's readiness
+      // probe is `vault status`, which fails while sealed: not ready = sealed or down.
+      podSelector: '',
     } + config;
 
     local rs = if cfg.ruleSelector != '' then '{' + cfg.ruleSelector + '}' else '';
@@ -138,6 +142,19 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
             description: 'Vault {{ $labels.instance }} in {{ $labels.cluster }}/{{ $labels.namespace }} is sealed and serves no secrets until it is unsealed.',
           }
         ),
+      ] + (if cfg.podSelector != '' then [
+        alert.rule.new(
+          'VaultPodNotReady',
+          'min by (cluster, namespace, pod) (kube_pod_status_ready{condition="true", ' + cfg.podSelector + '}) == 0',
+          '5m',
+          'critical',
+          {},
+          {
+            summary: 'A Vault server pod is sealed or down.',
+            description: 'Vault server {{ $labels.namespace }}/{{ $labels.pod }} has not been ready for 5 minutes. A restarted server comes back sealed and stays so until someone unseals it (vault operator unseal).',
+          }
+        ),
+      ] else []) + [
         alert.rule.new(
           'VaultAuditLogFailures',
           'sum by (cluster, namespace, instance) (increase({__name__=~"vault_audit_log_(request|response)_failure"' + rsComma + '}[5m])) > 0',

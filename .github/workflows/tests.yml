@@ -39,5 +39,7 @@ jobs:
         run: python3 tests/test_overview_map.py
       - name: Ceph's alerts, unchanged, and Ceph's own promtool tests on them
         run: REQUIRE_PROMTOOL=1 python3 tests/test_ceph_alerts.py
+      - name: the scoped alerts (critical workload scopes, operator / Galera groups, HAProxy), promtool tests
+        run: REQUIRE_PROMTOOL=1 python3 tests/test_scoped_alerts.py
       - name: generator parity + schema cross-check
         run: PYTHONPATH=generator python3 -m observ_viz_gen --check

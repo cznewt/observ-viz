@@ -44,6 +44,7 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       varLabels: ['cluster', 'namespace'],
       ruleSelector: '',
       certExpiryDays: 21,
+      certExpirySeverity: 'warning',  // CertManagerCertExpirySoon's severity
     } + config;
 
     local rs = if cfg.ruleSelector != '' then '{' + cfg.ruleSelector + '}' else '';
@@ -166,7 +167,7 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           'CertManagerCertExpirySoon',
           'certmanager_certificate_expiration_timestamp_seconds' + rs + ' - time() < ' + (cfg.certExpiryDays * 86400),
           '1h',
-          'warning',
+          cfg.certExpirySeverity,
           {},
           { summary: 'A certificate expires soon.', description: 'Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in {{ $value | humanizeDuration }} and has not been renewed.' }
         ),

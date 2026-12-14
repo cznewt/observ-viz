@@ -29,6 +29,10 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       // columns of the Overview tab's instances table
       overviewSignals: ['connected', 'qps', 'running', 'slow', 'bufferPool'],
       folderPath: (import 'libs/common-lib/folders.libsonnet').databases,
+      // Galera (PXC, MariaDB Galera): the members a healthy cluster has (0 = no Galera alerts) and
+      // the labels that tell clusters apart (group mysql-galera).
+      galeraSize: 0,
+      galeraBy: 'cluster',
     } + config;
     local rsBrace = if cfg.ruleSelector != '' then '{' + cfg.ruleSelector + '}' else '';
     local rsComma = if cfg.ruleSelector != '' then ', ' + cfg.ruleSelector else '';
@@ -86,6 +90,14 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       // alerting rule group
       alert.rule.group('mysql', [
         alert.rule.new(
+          'MysqlExporterDown',
+          (import 'libs/common-lib/alert/rule.libsonnet').targetDown('mysql_up', cfg.ruleSelector),
+          '2m',
+          'critical',
+          {},
+          { summary: 'The MySQL exporter on {{ $labels.instance }} is down.', description: 'The mysqld exporter {{ $labels.instance }} is not scraped: the database may be down with its host, and its alerts are blind.' }
+        ),
+        alert.rule.new(
           'MysqlDown',
           'mysql_up' + rsBrace + ' == 0',
           '5m',
@@ -118,7 +130,20 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           { summary: 'MySQL on {{ $labels.instance }} has more than 200 connected threads.' }
         ),
       ]),
-    ], [
+    ] + (if cfg.galeraSize > 0 then [
+      alert.rule.group('mysql-galera', [
+        // one alert for the whole cluster, not one per surviving member
+        alert.rule.new(
+          'MysqlGaleraClusterDegraded',
+          'count by (' + cfg.galeraBy + ') (mysql_up' + rsBrace + ' == 1) < ' + cfg.galeraSize
+          + ' or min by (' + cfg.galeraBy + ') (mysql_global_status_wsrep_cluster_size' + rsBrace + ') < ' + cfg.galeraSize,
+          '5m',
+          'critical',
+          {},
+          { summary: 'The Galera cluster is degraded.', description: 'Only {{ $value }} of ' + cfg.galeraSize + ' Galera members are reachable or in the cluster.' }
+        ),
+      ]),
+    ] else []), [
       // recording rule group
       alert.rule.group('mysql.rules', [
         alert.rule.record('instance:mysql_queries:rate5m', 'rate(mysql_global_status_queries' + rsBrace + '[5m])'),

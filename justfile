@@ -55,6 +55,10 @@ overview-map:
 ceph-alerts:
     python3 tests/test_ceph_alerts.py
 
+# the alerts the libs add when a scope is configured: promtool check + unit tests
+scoped-alerts:
+    python3 tests/test_scoped_alerts.py
+
 # regenerate docs/panels.md from the chart definitions
 docs-panels:
     python3 scripts/gen-panel-docs.py
@@ -103,7 +107,7 @@ docs-boards:
     python3 scripts/gen-lib-doc.py
 
 # full local test suite
-test: compile packs panels schema vars sentry overview-map ceph-alerts gen-check
+test: compile packs panels schema vars sentry overview-map ceph-alerts scoped-alerts gen-check
 
 # format all jsonnet (docker)
 fmt:

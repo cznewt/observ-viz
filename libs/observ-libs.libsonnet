@@ -120,6 +120,8 @@
     envoy: import 'libs/envoy-observ-lib/main.libsonnet',
     // Pangolin tunnels: the Newt clients (kube health + Loki tunnel events, optional newt_* metrics)
     pangolin: import 'libs/pangolin-observ-lib/main.libsonnet',
+    // HAProxy load balancers (its built-in exporter): backends, servers, frontends, Platform / Ingress
+    haproxy: import 'libs/haproxy-observ-lib/main.libsonnet',
   },
   applications: {
     syncthing: import 'libs/syncthing-observ-lib/main.libsonnet',

@@ -39,6 +39,9 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       varLabels: ['cluster'],
       ruleSelector: '',
       errorRatio: 0.01,
+      // KubeStateMetricsDown: the scrape job of kube-state-metrics' object metrics (a regex):
+      // k8s-monitoring's name, then kube-prometheus-stack's
+      ksmJob: 'integrations/kubernetes/kube-state-metrics|kube-state-metrics',
     } + config;
 
     local rs = if cfg.ruleSelector != '' then '{' + cfg.ruleSelector + '}' else '';
@@ -93,6 +96,18 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       },
     ], [
       alert.rule.group('kube-state-metrics', [
+        // Every rule on kube_* objects goes blind while it is down, instead of firing. Per cluster:
+        // its target down, or gone from discovery after being seen within a day.
+        alert.rule.new(
+          'KubeStateMetricsDown',
+          '(max by (cluster) (up{job=~"' + cfg.ksmJob + '"' + rsComma + '}) == 0)'
+          + ' or (max by (cluster) (max_over_time(up{job=~"' + cfg.ksmJob + '"' + rsComma + '}[1d]))'
+          + ' unless on (cluster) max by (cluster) (up{job=~"' + cfg.ksmJob + '"' + rsComma + '}))',
+          '5m',
+          'critical',
+          {},
+          { summary: 'kube-state-metrics is down.', description: 'kube-state-metrics in {{ $labels.cluster }} is not scraped: every alert on Kubernetes objects (pods, deployments, jobs) is blind until it is back.' }
+        ),
         alert.rule.new(
           'KubeStateMetricsListErrors',
           '(sum by (cluster) (rate(kube_state_metrics_list_total{result="error"' + rsComma + '}[5m])) / sum by (cluster) (rate(kube_state_metrics_list_total' + rs + '[5m]))) > ' + cfg.errorRatio,

@@ -69,6 +69,10 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
       // runbook base; runbook_url = runbookBase + lower(name) -> the official
       // prometheus-operator runbooks (one page per alert).
       runbookBase: 'https://runbooks.prometheus-operator.dev/runbooks/node/',
+      // NodeExporterDown: a scraped node_exporter target is down (hosts scraped from elsewhere;
+      // a host that pushes its own metrics just stops reporting)
+      nodeDownFor: '3m',
+      nodeDownSeverity: 'critical',
     } + config;
     local rsBrace = if cfg.ruleSelector != '' then '{' + cfg.ruleSelector + '}' else '';
     local rsComma = if cfg.ruleSelector != '' then ', ' + cfg.ruleSelector else '';
@@ -396,6 +400,14 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
     ], [
       // alerting rule group — upstream prometheus node-mixin (group: node-exporter)
       alert.rule.group('node-exporter', [
+        alert.rule.new(
+          'NodeExporterDown',
+          (import 'libs/common-lib/alert/rule.libsonnet').targetDown('node_uname_info', cfg.ruleSelector),
+          cfg.nodeDownFor,
+          cfg.nodeDownSeverity,
+          {},
+          { summary: 'A host or its node_exporter is unreachable.', description: 'node_exporter {{ $labels.instance }} (job {{ $labels.job }}) has not been scraped for ' + cfg.nodeDownFor + ': the host is down or unreachable.' }
+        ),
         // --- Hardware temperature, against each sensor's own critical limit ---
         // node_hwmon_temp_crit_celsius is the chip's own threshold (CPU, NVMe,
         // chipset differ), so one rule covers every sensor; sensors that report

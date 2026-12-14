@@ -5752,6 +5752,16 @@
   "databases.sql.mysql": {
    "alerts": [
     {
+     "d": "The mysqld exporter {{ $labels.instance }} is not scraped: the database may be down with its host, and its alerts are blind.",
+     "e": "(up == 0) and on (job, instance) (max_over_time(mysql_up[1d]))",
+     "f": "2m",
+     "n": "MysqlExporterDown",
+     "rb": "### Meaning\n\nThe MySQL exporter on {{ $labels.instance }} is down.\n\nThe mysqld exporter {{ $labels.instance }} is not scraped: the database may be down with its host, and its alerts are blind.\n\nIt fires when the expression below holds for 2m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(up == 0) and on (job, instance) (max_over_time(mysql_up[1d]))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "The MySQL exporter on {{ $labels.instance }} is down.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlexporterdown/"
+    },
+    {
      "d": "",
      "e": "mysql_up == 0",
      "f": "5m",
@@ -14946,6 +14956,16 @@
   "monitoring.kubeStateMetrics": {
    "alerts": [
     {
+     "d": "kube-state-metrics in {{ $labels.cluster }} is not scraped: every alert on Kubernetes objects (pods, deployments, jobs) is blind until it is back.",
+     "e": "(max by (cluster) (up{job=~\"integrations/kubernetes/kube-state-metrics|kube-state-metrics\"}) == 0) or (max by (cluster) (max_over_time(up{job=~\"integrations/kubernetes/kube-state-metrics|kube-state-metrics\"}[1d])) unless on (cluster) max by (cluster) (up{job=~\"integrations/kubernetes/kube-state-metrics|kube-state-metrics\"}))",
+     "f": "5m",
+     "n": "KubeStateMetricsDown",
+     "rb": "### Meaning\n\nkube-state-metrics is down.\n\nkube-state-metrics in {{ $labels.cluster }} is not scraped: every alert on Kubernetes objects (pods, deployments, jobs) is blind until it is back.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(max by (cluster) (up{job=~\"integrations/kubernetes/kube-state-metrics|kube-state-metrics\"}) == 0) or (max by (cluster) (max_over_time(up{job=~\"integrations/kubernetes/kube-state-metrics|kube-state-metrics\"}[1d])) unless on (cluster) max by (cluster) (up{job=~\"integrations/kubernetes/kube-state-metrics|kube-state-metrics\"}))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "kube-state-metrics is down.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/kubestatemetricsdown/"
+    },
+    {
      "d": "kube-state-metrics in {{ $labels.cluster }} fails {{ $value | humanizePercentage }} of its list operations, so it may not expose metrics about Kubernetes objects correctly or at all.",
      "e": "(sum by (cluster) (rate(kube_state_metrics_list_total{result=\"error\"}[5m])) / sum by (cluster) (rate(kube_state_metrics_list_total[5m]))) > 0.01",
      "f": "15m",
@@ -17380,6 +17400,158 @@
    ],
    "title": "Envoy",
    "uid": "observ-viz-envoy",
+   "whitebox": ""
+  },
+  "networking.haproxy": {
+   "alerts": [
+    {
+     "d": "The HAProxy exporter {{ $labels.instance }} is down: the load balancer is down or unreachable, and its backend alerts are blind.",
+     "e": "(up == 0) and on (job, instance) (max_over_time(haproxy_process_start_time_seconds[1d]))",
+     "f": "2m",
+     "n": "HaproxyDown",
+     "rb": "### Meaning\n\nHAProxy {{ $labels.instance }} is not scraped.\n\nThe HAProxy exporter {{ $labels.instance }} is down: the load balancer is down or unreachable, and its backend alerts are blind.\n\nIt fires when the expression below holds for 2m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(up == 0) and on (job, instance) (max_over_time(haproxy_process_start_time_seconds[1d]))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "HAProxy {{ $labels.instance }} is not scraped.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/haproxydown/"
+    },
+    {
+     "d": "Backend {{ $labels.proxy }} on {{ $labels.instance }} has no active or backup server left: every request to it fails.",
+     "e": "(sum by (cluster, instance, proxy) (haproxy_backend_active_servers{proxy=~\".*\"}) + sum by (cluster, instance, proxy) (haproxy_backend_backup_servers{proxy=~\".*\"})) == 0",
+     "f": "2m",
+     "n": "HaproxyBackendNoServers",
+     "rb": "### Meaning\n\nAn HAProxy backend has no servers.\n\nBackend {{ $labels.proxy }} on {{ $labels.instance }} has no active or backup server left: every request to it fails.\n\nIt fires when the expression below holds for 2m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(sum by (cluster, instance, proxy) (haproxy_backend_active_servers{proxy=~\".*\"}) + sum by (cluster, instance, proxy) (haproxy_backend_backup_servers{proxy=~\".*\"})) == 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "An HAProxy backend has no servers.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/haproxybackendnoservers/"
+    }
+   ],
+   "description": "HAProxy load balancers from their built-in Prometheus exporter: backends and their servers, frontend sessions and traffic.",
+   "folder": [
+    "Platform",
+    "Ingress"
+   ],
+   "groups": [
+    {
+     "els": [
+      "a_instances",
+      "b_empty",
+      "c_sessions",
+      "d_uptime"
+     ],
+     "t": "Overview"
+    },
+    {
+     "els": [
+      "a_servers",
+      "b_sessions"
+     ],
+     "t": "Backends"
+    },
+    {
+     "els": [
+      "a_sessions",
+      "b_bytes"
+     ],
+     "t": "Frontends"
+    }
+   ],
+   "panels": [],
+   "queries": [],
+   "records": [],
+   "signals": [
+    {
+     "d": "",
+     "e": "sum by (proxy) (haproxy_backend_active_servers{job=~\"$job\", instance=~\"$instance\"})",
+     "k": "prometheus",
+     "n": "activeServers",
+     "re": "sum by (proxy) (haproxy_backend_active_servers)",
+     "t": "Active servers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (proxy) (haproxy_backend_current_sessions{job=~\"$job\", instance=~\"$instance\"})",
+     "k": "prometheus",
+     "n": "backendSessions",
+     "re": "sum by (proxy) (haproxy_backend_current_sessions)",
+     "t": "Backend sessions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (proxy) (haproxy_backend_backup_servers{job=~\"$job\", instance=~\"$instance\"})",
+     "k": "prometheus",
+     "n": "backupServers",
+     "re": "sum by (proxy) (haproxy_backend_backup_servers)",
+     "t": "Backup servers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (proxy) (rate(haproxy_frontend_bytes_in_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "bytesIn",
+     "re": "sum by (proxy) (rate(haproxy_frontend_bytes_in_total[5m]))",
+     "t": "Bytes in",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "sum by (proxy) (rate(haproxy_frontend_bytes_out_total{job=~\"$job\", instance=~\"$instance\"}[$__rate_interval]))",
+     "k": "prometheus",
+     "n": "bytesOut",
+     "re": "sum by (proxy) (rate(haproxy_frontend_bytes_out_total[5m]))",
+     "t": "Bytes out",
+     "u": "Bps"
+    },
+    {
+     "d": "",
+     "e": "count((sum by (instance, proxy) (haproxy_backend_active_servers{job=~\"$job\", instance=~\"$instance\"}) + sum by (instance, proxy) (haproxy_backend_backup_servers{job=~\"$job\", instance=~\"$instance\"})) == 0) or vector(0)",
+     "k": "prometheus",
+     "n": "emptyBackends",
+     "re": "count((sum by (instance, proxy) (haproxy_backend_active_servers) + sum by (instance, proxy) (haproxy_backend_backup_servers)) == 0) or vector(0)",
+     "t": "Backends without servers",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum by (proxy) (haproxy_frontend_current_sessions{job=~\"$job\", instance=~\"$instance\"})",
+     "k": "prometheus",
+     "n": "frontendSessions",
+     "re": "sum by (proxy) (haproxy_frontend_current_sessions)",
+     "t": "Sessions per frontend",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "count(haproxy_process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"})",
+     "k": "prometheus",
+     "n": "instances",
+     "re": "count(haproxy_process_start_time_seconds)",
+     "t": "Instances",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(haproxy_frontend_current_sessions{job=~\"$job\", instance=~\"$instance\"})",
+     "k": "prometheus",
+     "n": "sessions",
+     "re": "sum(haproxy_frontend_current_sessions)",
+     "t": "Frontend sessions",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "time() - haproxy_process_start_time_seconds{job=~\"$job\", instance=~\"$instance\"}",
+     "k": "prometheus",
+     "n": "uptime",
+     "re": "time() - haproxy_process_start_time_seconds",
+     "t": "Uptime",
+     "u": "s"
+    }
+   ],
+   "title": "HAProxy",
+   "uid": "observ-viz-haproxy",
    "whitebox": ""
   },
   "networking.ingressNginx": {
@@ -43763,6 +43935,16 @@
   },
   "system.linux": {
    "alerts": [
+    {
+     "d": "node_exporter {{ $labels.instance }} (job {{ $labels.job }}) has not been scraped for 3m: the host is down or unreachable.",
+     "e": "(up == 0) and on (job, instance) (max_over_time(node_uname_info[1d]))",
+     "f": "3m",
+     "n": "NodeExporterDown",
+     "rb": "### Meaning\n\nA host or its node_exporter is unreachable.\n\nnode_exporter {{ $labels.instance }} (job {{ $labels.job }}) has not been scraped for 3m: the host is down or unreachable.\n\nIt fires when the expression below holds for 3m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(up == 0) and on (job, instance) (max_over_time(node_uname_info[1d]))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A host or its node_exporter is unreachable.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodeexporterdown/"
+    },
     {
      "d": "{{ $labels.chip }} {{ $labels.sensor }} on {{ $labels.instance }} is at {{ $value | humanizePercentage }} of its critical temperature - check cooling (fans, dust, airflow).",
      "e": "max by (cluster, instance, chip, sensor) (node_hwmon_temp_celsius) / on (cluster, instance, chip, sensor) group_left max by (cluster, instance, chip, sensor) (node_hwmon_temp_crit_celsius > 0) > 0.9",
