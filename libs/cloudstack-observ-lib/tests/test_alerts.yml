@@ -1,0 +1,251 @@
+# promtool unit tests of the CloudStack pack's alerts (tests/test_cloudstack_alerts.py renders
+# the pack's rules into rules.yml and runs these against them, with the runbook annotations
+# taken out). The input series carry the labels CloudStack's exporter gives them, checked
+# against a CloudStack 4.23.0.0 simulator, plus the job / instance / cluster the scrape adds.
+# Two management servers serve the same figures: an alert counts them once.
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+tests:
+  # a healthy cloud: nothing fires. A pool and a store CloudStack has no statistics for
+  # report 0 of 0, a zone without shared ranges 0 of 0: no alert either.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="cloudstack", instance="ms1:9595", cluster="lab"}'
+        values: '1x150'
+      - series: 'cloudstack_hosts_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="total"}'
+        values: '4x150'
+      - series: 'cloudstack_hosts_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="online"}'
+        values: '4x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS0", address="10.0.0.6:/export/primary0", type="primary", overprovisioningfactor="2.0", filter="used"}'
+        values: '100x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS0", address="10.0.0.6:/export/primary0", type="primary", overprovisioningfactor="2.0", filter="allocated"}'
+        values: '300x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS0", address="10.0.0.6:/export/primary0", type="primary", overprovisioningfactor="2.0", filter="unallocated"}'
+        values: '1748x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS0", address="10.0.0.6:/export/primary0", type="primary", overprovisioningfactor="2.0", filter="total"}'
+        values: '1024x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS9", address="10.0.0.6:/export/primary9", type="primary", overprovisioningfactor="2.0", filter="used"}'
+        values: '0x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS9", address="10.0.0.6:/export/primary9", type="primary", overprovisioningfactor="2.0", filter="total"}'
+        values: '0x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="sec1", address="nfs://10.0.0.6/export/secondary", type="secondary", filter="used"}'
+        values: '50x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="sec1", address="nfs://10.0.0.6/export/secondary", type="secondary", filter="total"}'
+        values: '500x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="sec9", address="nfs://10.0.0.9/export/secondary", type="secondary", filter="used"}'
+        values: '0x150'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="sec9", address="nfs://10.0.0.9/export/secondary", type="secondary", filter="total"}'
+        values: '0x150'
+      - series: 'cloudstack_host_cert_expiry_timestamp{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", hostname="kvm1", ip="10.0.1.11"}'
+        values: '17280000x150'
+      - series: 'cloudstack_public_ips_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="allocated"}'
+        values: '20x150'
+      - series: 'cloudstack_public_ips_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="total"}'
+        values: '199x150'
+      - series: 'cloudstack_vlans_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="allocated"}'
+        values: '5x150'
+      - series: 'cloudstack_vlans_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="total"}'
+        values: '101x150'
+      - series: 'cloudstack_vlans_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z2", filter="allocated"}'
+        values: '0x150'
+      - series: 'cloudstack_vlans_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z2", filter="total"}'
+        values: '0x150'
+    alert_rule_test:
+      - {eval_time: 2h, alertname: CloudStackExporterDown, exp_alerts: []}
+      - {eval_time: 2h, alertname: CloudStackHostsNotUp, exp_alerts: []}
+      - {eval_time: 2h, alertname: CloudStackStoragePoolAlmostFull, exp_alerts: []}
+      - {eval_time: 2h, alertname: CloudStackStoragePoolFull, exp_alerts: []}
+      - {eval_time: 2h, alertname: CloudStackStoragePoolOverallocated, exp_alerts: []}
+      - {eval_time: 2h, alertname: CloudStackSecondaryStorageAlmostFull, exp_alerts: []}
+      - {eval_time: 2h, alertname: CloudStackHostCertificateExpiring, exp_alerts: []}
+      - {eval_time: 2h, alertname: CloudStackPublicIpsRunningOut, exp_alerts: []}
+      - {eval_time: 2h, alertname: CloudStackGuestVlansRunningOut, exp_alerts: []}
+
+  # a management server stops answering at 11m; its series stop with it. Another target
+  # that never served CloudStack's metrics is down too, and is not this alert's business.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="cloudstack", instance="ms1:9595", cluster="lab"}'
+        values: '1x10 0x30'
+      - series: 'cloudstack_hosts_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="total"}'
+        values: '4x10'
+      - series: 'up{job="node", instance="n1:9100", cluster="lab"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: CloudStackExporterDown
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: CloudStackExporterDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: cloudstack, instance: 'ms1:9595', cluster: lab}
+            exp_annotations:
+              summary: A CloudStack management server does not answer its metrics scrape.
+              description: 'The exporter of management server ms1:9595 has stopped answering: the management server is down, the exporter was turned off, or the scraper is no longer among prometheus.exporter.allowed.ips.'
+
+  # one of four hosts goes into maintenance at 11m; both management servers say so
+  - interval: 1m
+    input_series:
+      - series: 'cloudstack_hosts_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="total"}'
+        values: '4x40'
+      - series: 'cloudstack_hosts_total{job="cloudstack", instance="ms2:9595", cluster="lab", zone="Z1", filter="total"}'
+        values: '4x40'
+      - series: 'cloudstack_hosts_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="online"}'
+        values: '4x10 3x30'
+      - series: 'cloudstack_hosts_total{job="cloudstack", instance="ms2:9595", cluster="lab", zone="Z1", filter="online"}'
+        values: '4x10 3x30'
+      - series: 'cloudstack_hosts_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="offline"}'
+        values: '0x10 1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CloudStackHostsNotUp
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: CloudStackHostsNotUp
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, job: cloudstack, zone: Z1}
+            exp_annotations:
+              summary: CloudStack hypervisor hosts are not online.
+              description: 'Hypervisor hosts not online in zone Z1: 1. They are down, disconnected, in alert or connecting, or in maintenance - a host in planned maintenance counts too.'
+
+  # primary storage: PS0 fills to 88 % at 11m, PS1 is at 98 % throughout, PS2 is fine.
+  # PS0's volumes take 88 % of what it may hold with its factor of 2 (1800 of 2 x 1024 GiB).
+  - interval: 1m
+    input_series:
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS0", address="10.0.0.6:/export/primary0", type="primary", overprovisioningfactor="2.0", filter="used"}'
+        values: '512x10 900x30'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS0", address="10.0.0.6:/export/primary0", type="primary", overprovisioningfactor="2.0", filter="allocated"}'
+        values: '1800x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS0", address="10.0.0.6:/export/primary0", type="primary", overprovisioningfactor="2.0", filter="unallocated"}'
+        values: '248x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS0", address="10.0.0.6:/export/primary0", type="primary", overprovisioningfactor="2.0", filter="total"}'
+        values: '1024x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS1", address="10.0.0.6:/export/primary1", type="primary", overprovisioningfactor="2.0", filter="used"}'
+        values: '1000x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS1", address="10.0.0.6:/export/primary1", type="primary", overprovisioningfactor="2.0", filter="allocated"}'
+        values: '100x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS1", address="10.0.0.6:/export/primary1", type="primary", overprovisioningfactor="2.0", filter="unallocated"}'
+        values: '1948x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS1", address="10.0.0.6:/export/primary1", type="primary", overprovisioningfactor="2.0", filter="total"}'
+        values: '1024x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS2", address="10.0.0.6:/export/primary2", type="primary", overprovisioningfactor="2.0", filter="used"}'
+        values: '100x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="PS2", address="10.0.0.6:/export/primary2", type="primary", overprovisioningfactor="2.0", filter="total"}'
+        values: '1024x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CloudStackStoragePoolAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, job: cloudstack, zone: Z1, name: PS1}
+            exp_annotations:
+              summary: A CloudStack primary storage pool is almost full.
+              description: 'Primary storage pool PS1 in zone Z1 is 97.66% full: CloudStack places no new volume on it above pool.storage.capacity.disablethreshold.'
+      - eval_time: 30m
+        alertname: CloudStackStoragePoolAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, job: cloudstack, zone: Z1, name: PS0}
+            exp_annotations:
+              summary: A CloudStack primary storage pool is almost full.
+              description: 'Primary storage pool PS0 in zone Z1 is 87.89% full: CloudStack places no new volume on it above pool.storage.capacity.disablethreshold.'
+          - exp_labels: {severity: warning, cluster: lab, job: cloudstack, zone: Z1, name: PS1}
+            exp_annotations:
+              summary: A CloudStack primary storage pool is almost full.
+              description: 'Primary storage pool PS1 in zone Z1 is 97.66% full: CloudStack places no new volume on it above pool.storage.capacity.disablethreshold.'
+      - eval_time: 30m
+        alertname: CloudStackStoragePoolFull
+        exp_alerts:
+          - exp_labels: {severity: critical, cluster: lab, job: cloudstack, zone: Z1, name: PS1}
+            exp_annotations:
+              summary: A CloudStack primary storage pool is full.
+              description: 'Primary storage pool PS1 in zone Z1 is 97.66% full: thin-provisioned volumes on it can no longer grow, and the VMs writing to them stop with I/O errors.'
+      - eval_time: 30m
+        alertname: CloudStackStoragePoolOverallocated
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, job: cloudstack, zone: Z1, name: PS0}
+            exp_annotations:
+              summary: A CloudStack primary storage pool is almost fully allocated.
+              description: 'Volumes take 87.89% of what primary storage pool PS0 in zone Z1 may hold with its overprovisioning factor: CloudStack allocates no new volume on it above pool.storage.allocated.capacity.disablethreshold.'
+
+  # secondary storage: sec1 at 92 %; sec9 has no statistics (0 of 0)
+  - interval: 1m
+    input_series:
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="sec1", address="nfs://10.0.0.6/export/secondary", type="secondary", filter="used"}'
+        values: '460x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="sec1", address="nfs://10.0.0.6/export/secondary", type="secondary", filter="total"}'
+        values: '500x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="sec9", address="nfs://10.0.0.9/export/secondary", type="secondary", filter="used"}'
+        values: '0x40'
+      - series: 'cloudstack_storage_pool_gibs_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", name="sec9", address="nfs://10.0.0.9/export/secondary", type="secondary", filter="total"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CloudStackSecondaryStorageAlmostFull
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: CloudStackSecondaryStorageAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, job: cloudstack, zone: Z1, name: sec1}
+            exp_annotations:
+              summary: A CloudStack secondary storage is almost full.
+              description: 'Secondary storage sec1 in zone Z1 is 92% full: above secondary.storage.capacity.threshold CloudStack stores no new template, ISO or snapshot on it.'
+
+  # host certificates: kvm1's expires 10 days after 2h (time() is 7200 then), kvm2's in 200 days
+  - interval: 1m
+    input_series:
+      - series: 'cloudstack_host_cert_expiry_timestamp{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", hostname="kvm1", ip="10.0.1.11"}'
+        values: '871200x150'
+      - series: 'cloudstack_host_cert_expiry_timestamp{job="cloudstack", instance="ms2:9595", cluster="lab", zone="Z1", hostname="kvm1", ip="10.0.1.11"}'
+        values: '871200x150'
+      - series: 'cloudstack_host_cert_expiry_timestamp{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", hostname="kvm2", ip="10.0.1.12"}'
+        values: '17280000x150'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CloudStackHostCertificateExpiring
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: CloudStackHostCertificateExpiring
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, job: cloudstack, zone: Z1, hostname: kvm1}
+            exp_annotations:
+              summary: "A CloudStack host's certificate expires soon and was not renewed."
+              description: 'The certificate of host kvm1 in zone Z1 expires in 10d 0h 0m 0s, and CloudStack, which renews host certificates from ca.framework.cert.expiry.alert.period before they expire, has not renewed it. Once it has expired, the management servers refuse the host if ca.plugin.root.allow.expired.cert is false.'
+
+  # addresses: zone Z1 has 185 of 199 public IPs and 100 of 101 guest VLANs allocated,
+  # Z2 has room, Z3 has no ranges at all
+  - interval: 1m
+    input_series:
+      - series: 'cloudstack_public_ips_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="allocated"}'
+        values: '185x40'
+      - series: 'cloudstack_public_ips_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="total"}'
+        values: '199x40'
+      - series: 'cloudstack_vlans_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="allocated"}'
+        values: '100x40'
+      - series: 'cloudstack_vlans_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z1", filter="total"}'
+        values: '101x40'
+      - series: 'cloudstack_public_ips_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z2", filter="allocated"}'
+        values: '10x40'
+      - series: 'cloudstack_public_ips_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z2", filter="total"}'
+        values: '199x40'
+      - series: 'cloudstack_vlans_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z3", filter="allocated"}'
+        values: '0x40'
+      - series: 'cloudstack_vlans_total{job="cloudstack", instance="ms1:9595", cluster="lab", zone="Z3", filter="total"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CloudStackPublicIpsRunningOut
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: CloudStackPublicIpsRunningOut
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, job: cloudstack, zone: Z1}
+            exp_annotations:
+              summary: A CloudStack zone is running out of public IP addresses.
+              description: '92.96% of the public IP addresses of zone Z1 are allocated: new isolated networks and VPCs need one for their source NAT.'
+      - eval_time: 30m
+        alertname: CloudStackGuestVlansRunningOut
+        exp_alerts:
+          - exp_labels: {severity: warning, cluster: lab, job: cloudstack, zone: Z1}
+            exp_annotations:
+              summary: A CloudStack zone is running out of guest VLANs.
+              description: '99.01% of the guest VLANs of zone Z1 are allocated: a new isolated network needs one when it starts.'

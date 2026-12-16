@@ -17,7 +17,7 @@ PACKS = [
     "monitoring.tempo", "monitoring.pyroscope", "monitoring.alertmanager", "monitoring.alertHandler", "monitoring.opencost", "monitoring.anomalyExporter",
     "monitoring.blackboxExporter", "monitoring.pushgateway", "monitoring.statsdExporter", "monitoring.kubeStateMetrics",
     "collector.alloy",
-    "system.linux", "system.docker", "system.windows", "system.systemd", "system.processExporter", "system.windowsService", "system.proxmox",
+    "system.linux", "system.docker", "system.windows", "system.systemd", "system.processExporter", "system.windowsService", "system.proxmox", "system.cloudstack",
     "networking.ingressNginx", "networking.nginxIngress", "networking.kong", "networking.traefik", "networking.envoy",
     "kubernetes.pod", "kubernetes.cadvisor", "kubernetes.coredns", "kubernetes.certManager",
     "runtimes.golang", "runtimes.jvm", "runtimes.python", "runtimes.dotnet", "runtimes.nodejs", "runtimes.process", "runtimes.rust", "runtimes.php", "runtimes.ruby", "runtimes.beam",

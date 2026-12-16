@@ -43602,6 +43602,574 @@
    "uid": "observ-viz-ceph",
    "whitebox": ""
   },
+  "system.cloudstack": {
+   "alerts": [
+    {
+     "d": "The exporter of management server {{ $labels.instance }} has stopped answering: the management server is down, the exporter was turned off, or the scraper is no longer among prometheus.exporter.allowed.ips.",
+     "e": "(up == 0) and on (job, instance) (max_over_time(cloudstack_hosts_total[1d]))",
+     "f": "10m",
+     "n": "CloudStackExporterDown",
+     "rb": "### Meaning\n\nPrometheus cannot read the exporter that runs inside a CloudStack management server: the management server is down, the exporter is off, or the exporter refuses the scraper.\n\n### Impact\n\nThe board and the other CloudStack alerts lose this management server; with only one, nothing watches the hosts, storage and addresses. A management server that is down also takes its API and UI with it: running VMs keep running, but nothing can be started, stopped or changed through it.\n\n### Diagnosis\n\n- From the scraper's host: `curl -s -o /dev/null -w '%{http_code}\\n' http://<management server>:9595/metrics`. A refused connection: the management server or its exporter is down. `403`: the scraper's address is not in prometheus.exporter.allowed.ips.\n- On the management server: `systemctl status cloudstack-management` and `/var/log/cloudstack/management/management-server.log`.\n- `cmk list configurations keyword=prometheus.exporter` shows the exporter settings.\n\n### Mitigation\n\n- Start the management server again: `systemctl restart cloudstack-management`.\n- prometheus.exporter.allowed.ips takes exact addresses, comma separated, no CIDR: list the address the scrape comes from, after any NAT.\n- Turning prometheus.exporter.enable on takes a management server restart.",
+     "s": "A CloudStack management server does not answer its metrics scrape.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/cloudstackexporterdown/"
+    },
+    {
+     "d": "Hypervisor hosts not online in zone {{ $labels.zone }}: {{ $value }}. They are down, disconnected, in alert or connecting, or in maintenance - a host in planned maintenance counts too.",
+     "e": "max by (cluster, job, zone) (cloudstack_hosts_total{filter=\"total\"}) - max by (cluster, job, zone) (cloudstack_hosts_total{filter=\"online\"}) > 0",
+     "f": "15m",
+     "n": "CloudStackHostsNotUp",
+     "rb": "### Meaning\n\nHypervisor hosts of the zone are not online: CloudStack sees them down, disconnected, in alert or still connecting, or they are in maintenance. The exporter counts hosts per zone, so the alert says how many, not which.\n\n### Impact\n\nA host that is down takes its VMs with it: CloudStack restarts the HA-enabled ones on other hosts, the rest stay down. A disconnected host's VMs may still run, but CloudStack cannot manage them. Every host out shrinks the zone's capacity.\n\n### Diagnosis\n\n- `cmk list hosts type=Routing zoneid=<zone id> filter=name,state,resourcestate` names them (`cmk list zones name=<zone>` gives the id): state Down, Disconnected, Alert or Connecting, or resource state Maintenance, PrepareForMaintenance or ErrorInMaintenance.\n- On a KVM host: `systemctl status cloudstack-agent` and `/var/log/cloudstack/agent/agent.log`.\n\n### Mitigation\n\n- Planned maintenance: silence the alert for the window; `cmk cancel hostmaintenance id=<host id>` ends it.\n- A disconnected host whose agent runs again: `cmk reconnect host id=<host id>`.",
+     "s": "CloudStack hypervisor hosts are not online.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/cloudstackhostsnotup/"
+    },
+    {
+     "d": "Primary storage pool {{ $labels.name }} in zone {{ $labels.zone }} is {{ $value | humanizePercentage }} full: CloudStack places no new volume on it above pool.storage.capacity.disablethreshold.",
+     "e": "max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"used\"}) / (max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"total\"}) > 0) > 0.85",
+     "f": "15m",
+     "n": "CloudStackStoragePoolAlmostFull",
+     "rb": "### Meaning\n\nA CloudStack primary storage pool is almost full.\n\nPrimary storage pool {{ $labels.name }} in zone {{ $labels.zone }} is {{ $value | humanizePercentage }} full: CloudStack places no new volume on it above pool.storage.capacity.disablethreshold.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmax by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"used\"}) / (max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"total\"}) > 0) > 0.85\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A CloudStack primary storage pool is almost full.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/cloudstackstoragepoolalmostfull/"
+    },
+    {
+     "d": "Primary storage pool {{ $labels.name }} in zone {{ $labels.zone }} is {{ $value | humanizePercentage }} full: thin-provisioned volumes on it can no longer grow, and the VMs writing to them stop with I/O errors.",
+     "e": "max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"used\"}) / (max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"total\"}) > 0) > 0.95",
+     "f": "5m",
+     "n": "CloudStackStoragePoolFull",
+     "rb": "### Meaning\n\nA primary storage pool is almost out of space on its storage. CloudStack provisions volumes thin and promises more than the pool holds (storage.overprovisioning.factor, 2 by default), so the volumes on it have grown into room it doesn't have.\n\n### Impact\n\nA volume that cannot grow fails the VM writing to it: the guest sees I/O errors, or the hypervisor pauses the VM. CloudStack already places no new volume on the pool (above pool.storage.capacity.disablethreshold, 0.85 by default).\n\n### Diagnosis\n\n- `cmk list storagepools zoneid=<zone id> filter=name,disksizetotal,disksizeused,disksizeallocated` compares the pools.\n- The storage itself (`df` on the NFS server, the array's console) is current; CloudStack's figure is as old as its last storage statistics.\n\n### Mitigation\n\n- Move volumes to a pool with room: `cmk migrate volume volumeid=<volume id> storageid=<pool id> livemigrate=true` for a running VM's volume.\n- Destroyed volumes keep their space until CloudStack expunges them: `cmk list volumes state=Destroy listall=true`, then `cmk destroy volume id=<volume id> expunge=true`.\n- Add capacity to the pool, or a new pool to the cluster.\n- Lower the overprovisioning of the pool so CloudStack stops promising more than it has: `cmk update configuration name=storage.overprovisioning.factor value=<factor> storageid=<pool id>`.",
+     "s": "A CloudStack primary storage pool is full.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/cloudstackstoragepoolfull/"
+    },
+    {
+     "d": "Volumes take {{ $value | humanizePercentage }} of what primary storage pool {{ $labels.name }} in zone {{ $labels.zone }} may hold with its overprovisioning factor: CloudStack allocates no new volume on it above pool.storage.allocated.capacity.disablethreshold.",
+     "e": "max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"allocated\"}) / ((max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"allocated\"}) + max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"unallocated\"})) > 0) > 0.85",
+     "f": "15m",
+     "n": "CloudStackStoragePoolOverallocated",
+     "rb": "### Meaning\n\nA CloudStack primary storage pool is almost fully allocated.\n\nVolumes take {{ $value | humanizePercentage }} of what primary storage pool {{ $labels.name }} in zone {{ $labels.zone }} may hold with its overprovisioning factor: CloudStack allocates no new volume on it above pool.storage.allocated.capacity.disablethreshold.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmax by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"allocated\"}) / ((max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"allocated\"}) + max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"unallocated\"})) > 0) > 0.85\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A CloudStack primary storage pool is almost fully allocated.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/cloudstackstoragepooloverallocated/"
+    },
+    {
+     "d": "Secondary storage {{ $labels.name }} in zone {{ $labels.zone }} is {{ $value | humanizePercentage }} full: above secondary.storage.capacity.threshold CloudStack stores no new template, ISO or snapshot on it.",
+     "e": "max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"used\"}) / (max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"total\"}) > 0) > 0.9",
+     "f": "15m",
+     "n": "CloudStackSecondaryStorageAlmostFull",
+     "rb": "### Meaning\n\nA CloudStack secondary storage is almost full.\n\nSecondary storage {{ $labels.name }} in zone {{ $labels.zone }} is {{ $value | humanizePercentage }} full: above secondary.storage.capacity.threshold CloudStack stores no new template, ISO or snapshot on it.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmax by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"used\"}) / (max by (cluster, job, zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"total\"}) > 0) > 0.9\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A CloudStack secondary storage is almost full.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/cloudstacksecondarystoragealmostfull/"
+    },
+    {
+     "d": "The certificate of host {{ $labels.hostname }} in zone {{ $labels.zone }} expires in {{ $value | humanizeDuration }}, and CloudStack, which renews host certificates from ca.framework.cert.expiry.alert.period before they expire, has not renewed it. Once it has expired, the management servers refuse the host if ca.plugin.root.allow.expired.cert is false.",
+     "e": "min by (cluster, job, zone, hostname) (cloudstack_host_cert_expiry_timestamp) - time() < 1209600",
+     "f": "1h",
+     "n": "CloudStackHostCertificateExpiring",
+     "rb": "### Meaning\n\nCloudStack's certificate authority issued the host a certificate for its agent's connection to the management servers. With ca.framework.cert.automatic.renewal on (the default), CloudStack renews it by itself from ca.framework.cert.expiry.alert.period (15 days) before it expires. This one is closer than that and was not renewed.\n\n### Impact\n\nNone while the certificate is valid. Once it has expired, the management servers log it on every connection, and refuse the host when ca.plugin.root.allow.expired.cert is false (true by default): the host goes Disconnected and CloudStack can no longer manage its VMs.\n\n### Diagnosis\n\n- `cmk list configurations keyword=ca.framework` and `cmk list configurations keyword=ca.plugin.root` show the renewal and strictness settings.\n- The management server log (`/var/log/cloudstack/management/management-server.log`) has the CA background task's renewal attempts and their errors.\n\n### Mitigation\n\n- Renew it now: `cmk provision certificate hostid=<host id>` issues a new certificate and reconnects the host.\n- With automatic renewal off on purpose, renew every host before its certificate expires, or turn renewal on.",
+     "s": "A CloudStack host's certificate expires soon and was not renewed.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/cloudstackhostcertificateexpiring/"
+    },
+    {
+     "d": "{{ $value | humanizePercentage }} of the public IP addresses of zone {{ $labels.zone }} are allocated: new isolated networks and VPCs need one for their source NAT.",
+     "e": "max by (cluster, job, zone) (cloudstack_public_ips_total{filter=\"allocated\"}) / (max by (cluster, job, zone) (cloudstack_public_ips_total{filter=\"total\"}) > 0) > 0.9",
+     "f": "15m",
+     "n": "CloudStackPublicIpsRunningOut",
+     "rb": "### Meaning\n\nA CloudStack zone is running out of public IP addresses.\n\n{{ $value | humanizePercentage }} of the public IP addresses of zone {{ $labels.zone }} are allocated: new isolated networks and VPCs need one for their source NAT.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmax by (cluster, job, zone) (cloudstack_public_ips_total{filter=\"allocated\"}) / (max by (cluster, job, zone) (cloudstack_public_ips_total{filter=\"total\"}) > 0) > 0.9\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A CloudStack zone is running out of public IP addresses.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/cloudstackpublicipsrunningout/"
+    },
+    {
+     "d": "{{ $value | humanizePercentage }} of the guest VLANs of zone {{ $labels.zone }} are allocated: a new isolated network needs one when it starts.",
+     "e": "max by (cluster, job, zone) (cloudstack_vlans_total{filter=\"allocated\"}) / (max by (cluster, job, zone) (cloudstack_vlans_total{filter=\"total\"}) > 0) > 0.9",
+     "f": "15m",
+     "n": "CloudStackGuestVlansRunningOut",
+     "rb": "### Meaning\n\nA CloudStack zone is running out of guest VLANs.\n\n{{ $value | humanizePercentage }} of the guest VLANs of zone {{ $labels.zone }} are allocated: a new isolated network needs one when it starts.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmax by (cluster, job, zone) (cloudstack_vlans_total{filter=\"allocated\"}) / (max by (cluster, job, zone) (cloudstack_vlans_total{filter=\"total\"}) > 0) > 0.9\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A CloudStack zone is running out of guest VLANs.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/cloudstackguestvlansrunningout/"
+    }
+   ],
+   "description": "Apache CloudStack clouds, from the exporter built into the management server: hypervisor hosts with their CPU, memory, VMs and certificates, primary and secondary storage, public and private addresses and guest VLANs, VMs and volumes by state, accounts and domain limits, per zone.",
+   "folder": [
+    "Platform",
+    "Infrastructure",
+    "Compute"
+   ],
+   "groups": [
+    {
+     "els": [
+      "a_hostsUp",
+      "b_hostsNotUp",
+      "c_vmsRunning",
+      "d_vmsError",
+      "e_primaryUsed",
+      "f_secondaryUsed",
+      "g_publicIps",
+      "h_cert"
+     ],
+     "t": "Overview"
+    },
+    {
+     "els": [
+      "a_hostStates",
+      "b_hostVms",
+      "c_cpuUsed",
+      "d_memUsed",
+      "e_cpuAllocated",
+      "f_memAllocated",
+      "g_cores",
+      "h_zone",
+      "i_cert",
+      "j_missing",
+      "k_byTag",
+      "l_dedicated"
+     ],
+     "t": "Hosts"
+    },
+    {
+     "els": [
+      "a_poolUsed",
+      "b_poolAllocated",
+      "c_poolBytes",
+      "d_storeUsed",
+      "e_volumes"
+     ],
+     "t": "Storage"
+    },
+    {
+     "els": [
+      "a_ranges",
+      "b_publicIps",
+      "c_privateIps",
+      "d_sharedIps",
+      "e_vlans"
+     ],
+     "t": "Network"
+    },
+    {
+     "els": [
+      "a_vmStates",
+      "b_accounts",
+      "c_bySize",
+      "d_domainUsage",
+      "e_domainCpu",
+      "f_domainMemory",
+      "g_domainStorage"
+     ],
+     "t": "Tenants"
+    }
+   ],
+   "panels": [],
+   "queries": [],
+   "records": [],
+   "signals": [
+    {
+     "d": "",
+     "e": "max by (zone) (cloudstack_active_accounts_total{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "accounts",
+     "re": "max by (zone) (cloudstack_active_accounts_total)",
+     "t": "Active accounts",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "min(cloudstack_host_cert_expiry_timestamp{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) - time()",
+     "k": "prometheus",
+     "n": "certSoonest",
+     "re": "min(cloudstack_host_cert_expiry_timestamp) - time()",
+     "t": "Next host certificate expiry",
+     "u": "s"
+    },
+    {
+     "d": "",
+     "e": "max by (domain) (cloudstack_domain_resource_count{type=\"cpu\", job=~\"$job\", cluster=~\"$cluster\"})",
+     "k": "prometheus",
+     "n": "domainCpu",
+     "re": "max by (domain) (cloudstack_domain_resource_count{type=\"cpu\", })",
+     "t": "Domain CPU cores",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (domain) (cloudstack_domain_resource_count{type=\"memory\", job=~\"$job\", cluster=~\"$cluster\"}) * 1048576",
+     "k": "prometheus",
+     "n": "domainMemory",
+     "re": "max by (domain) (cloudstack_domain_resource_count{type=\"memory\", }) * 1048576",
+     "t": "Domain memory",
+     "u": "bytes"
+    },
+    {
+     "d": "",
+     "e": "max by (domain, type) (cloudstack_domain_resource_count{type=~\"primary_storage|secondary_storage\", job=~\"$job\", cluster=~\"$cluster\"})",
+     "k": "prometheus",
+     "n": "domainStorage",
+     "re": "max by (domain, type) (cloudstack_domain_resource_count{type=~\"primary_storage|secondary_storage\", })",
+     "t": "Domain storage",
+     "u": "bytes"
+    },
+    {
+     "d": "",
+     "e": "max by (domain, type) (cloudstack_domain_resource_count{job=~\"$job\", cluster=~\"$cluster\"}) / max by (domain, type) (cloudstack_domain_resource_limit{job=~\"$job\", cluster=~\"$cluster\"} > 0)",
+     "k": "prometheus",
+     "n": "domainUsage",
+     "re": "max by (domain, type) (cloudstack_domain_resource_count) / max by (domain, type) (cloudstack_domain_resource_limit > 0)",
+     "t": "Domain usage, of its limit",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "min by (zone, hostname) (cloudstack_host_cert_expiry_timestamp{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) - time()",
+     "k": "prometheus",
+     "n": "hostCertExpiry",
+     "re": "min by (zone, hostname) (cloudstack_host_cert_expiry_timestamp) - time()",
+     "t": "Certificate expires in",
+     "u": "s"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, hostname) (cloudstack_host_vms_cores_total{filter=\"used\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone, hostname) (cloudstack_host_vms_cores_total{filter=\"total\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "hostCores",
+     "re": "max by (zone, hostname) (cloudstack_host_vms_cores_total{filter=\"used\", hostname!=\"\", }) / (max by (zone, hostname) (cloudstack_host_vms_cores_total{filter=\"total\", hostname!=\"\", }) > 0)",
+     "t": "VM cores",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"allocated\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"total\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "hostCpuAllocated",
+     "re": "max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"allocated\", hostname!=\"\", }) / (max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"total\", hostname!=\"\", }) > 0)",
+     "t": "CPU allocated",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"used\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"total\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "hostCpuUsed",
+     "re": "max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"used\", hostname!=\"\", }) / (max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"total\", hostname!=\"\", }) > 0)",
+     "t": "CPU used",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, hostname, domain, account) (cloudstack_host_dedicated_to_account{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "hostDedicated",
+     "re": "max by (zone, hostname, domain, account) (cloudstack_host_dedicated_to_account)",
+     "t": "Dedicated hosts",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"allocated\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"total\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "hostMemAllocated",
+     "re": "max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"allocated\", hostname!=\"\", }) / (max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"total\", hostname!=\"\", }) > 0)",
+     "t": "Memory allocated",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"used\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"total\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "hostMemUsed",
+     "re": "max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"used\", hostname!=\"\", }) / (max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"total\", hostname!=\"\", }) > 0)",
+     "t": "Memory used",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "count by (zone, hostname, filter) (cloudstack_host_missing_info{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "hostMissing",
+     "re": "count by (zone, hostname, filter) (cloudstack_host_missing_info)",
+     "t": "Missing data",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, filter) (cloudstack_hosts_total{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "hostStates",
+     "re": "max by (zone, filter) (cloudstack_hosts_total)",
+     "t": "Hosts by state",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, hostname) (cloudstack_host_vms_total{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "hostVms",
+     "re": "max by (zone, hostname) (cloudstack_host_vms_total)",
+     "t": "VMs",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, tags, filter) (cloudstack_hosts_total_by_tag{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "hostsByTag",
+     "re": "max by (zone, tags, filter) (cloudstack_hosts_total_by_tag)",
+     "t": "Hosts by host tag",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(max by (zone) (cloudstack_hosts_total{filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) - sum(max by (zone) (cloudstack_hosts_total{filter=\"online\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}))",
+     "k": "prometheus",
+     "n": "hostsNotUp",
+     "re": "sum(max by (zone) (cloudstack_hosts_total{filter=\"total\", })) - sum(max by (zone) (cloudstack_hosts_total{filter=\"online\", }))",
+     "t": "Hosts not online",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(max by (zone) (cloudstack_hosts_total{filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}))",
+     "k": "prometheus",
+     "n": "hostsTotal",
+     "re": "sum(max by (zone) (cloudstack_hosts_total{filter=\"total\", }))",
+     "t": "Hosts",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(max by (zone) (cloudstack_hosts_total{filter=\"online\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}))",
+     "k": "prometheus",
+     "n": "hostsUp",
+     "re": "sum(max by (zone) (cloudstack_hosts_total{filter=\"online\", }))",
+     "t": "Hosts up",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"allocated\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / ((max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"allocated\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) + max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"unallocated\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) > 0)",
+     "k": "prometheus",
+     "n": "poolAllocated",
+     "re": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"allocated\", }) / ((max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"allocated\", }) + max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"unallocated\", })) > 0)",
+     "t": "Primary storage allocated",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) * 1073741824",
+     "k": "prometheus",
+     "n": "poolCapacity",
+     "re": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"total\", }) * 1073741824",
+     "t": "Primary storage capacity",
+     "u": "bytes"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"used\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "poolUsed",
+     "re": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"used\", }) / (max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"total\", }) > 0)",
+     "t": "Primary storage used",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"used\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) * 1073741824",
+     "k": "prometheus",
+     "n": "poolUsedBytes",
+     "re": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"used\", }) * 1073741824",
+     "t": "Primary storage used, bytes",
+     "u": "bytes"
+    },
+    {
+     "d": "",
+     "e": "sum(max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"used\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) / (sum(max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) > 0)",
+     "k": "prometheus",
+     "n": "primaryUsed",
+     "re": "sum(max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"used\", })) / (sum(max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"primary\", filter=\"total\", })) > 0)",
+     "t": "Primary storage used",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, filter) (cloudstack_private_ips_total{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "privateIps",
+     "re": "max by (zone, filter) (cloudstack_private_ips_total)",
+     "t": "Private IPs",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, filter) (cloudstack_public_ips_total{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "publicIps",
+     "re": "max by (zone, filter) (cloudstack_public_ips_total)",
+     "t": "Public IPs",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(max by (zone) (cloudstack_public_ips_total{filter=\"allocated\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) / (sum(max by (zone) (cloudstack_public_ips_total{filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) > 0)",
+     "k": "prometheus",
+     "n": "publicIpsAllocated",
+     "re": "sum(max by (zone) (cloudstack_public_ips_total{filter=\"allocated\", })) / (sum(max by (zone) (cloudstack_public_ips_total{filter=\"total\", })) > 0)",
+     "t": "Public IPs allocated",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone) (cloudstack_private_ips_total{filter=\"allocated\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone) (cloudstack_private_ips_total{filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "rangePrivate",
+     "re": "max by (zone) (cloudstack_private_ips_total{filter=\"allocated\", }) / (max by (zone) (cloudstack_private_ips_total{filter=\"total\", }) > 0)",
+     "t": "Private IPs allocated, of the range",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone) (cloudstack_public_ips_total{filter=\"allocated\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone) (cloudstack_public_ips_total{filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "rangePublic",
+     "re": "max by (zone) (cloudstack_public_ips_total{filter=\"allocated\", }) / (max by (zone) (cloudstack_public_ips_total{filter=\"total\", }) > 0)",
+     "t": "Public IPs allocated, of the range",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone) (cloudstack_shared_network_ips_total{filter=\"allocated\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone) (cloudstack_shared_network_ips_total{filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "rangeShared",
+     "re": "max by (zone) (cloudstack_shared_network_ips_total{filter=\"allocated\", }) / (max by (zone) (cloudstack_shared_network_ips_total{filter=\"total\", }) > 0)",
+     "t": "Shared network IPs allocated, of the range",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone) (cloudstack_vlans_total{filter=\"allocated\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone) (cloudstack_vlans_total{filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "rangeVlans",
+     "re": "max by (zone) (cloudstack_vlans_total{filter=\"allocated\", }) / (max by (zone) (cloudstack_vlans_total{filter=\"total\", }) > 0)",
+     "t": "Guest VLANs allocated, of the range",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "sum(max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"used\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) / (sum(max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) > 0)",
+     "k": "prometheus",
+     "n": "secondaryUsed",
+     "re": "sum(max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"used\", })) / (sum(max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"total\", })) > 0)",
+     "t": "Secondary storage used",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, filter) (cloudstack_shared_network_ips_total{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "sharedIps",
+     "re": "max by (zone, filter) (cloudstack_shared_network_ips_total)",
+     "t": "Shared network IPs",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"used\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"total\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0)",
+     "k": "prometheus",
+     "n": "storeUsed",
+     "re": "max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"used\", }) / (max by (zone, name) (cloudstack_storage_pool_gibs_total{type=\"secondary\", filter=\"total\", }) > 0)",
+     "t": "Secondary storage used, by store",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, filter) (cloudstack_vlans_total{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "vlans",
+     "re": "max by (zone, filter) (cloudstack_vlans_total)",
+     "t": "Guest VLANs",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, filter) (cloudstack_vms_total{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) > 0",
+     "k": "prometheus",
+     "n": "vmStates",
+     "re": "max by (zone, filter) (cloudstack_vms_total) > 0",
+     "t": "VMs by state",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, cpu, memory) (cloudstack_vms_total_by_size{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "vmsBySize",
+     "re": "max by (zone, cpu, memory) (cloudstack_vms_total_by_size)",
+     "t": "VMs by size",
+     "u": "none"
+    },
+    {
+     "d": "",
+     "e": "sum(max by (zone) (cloudstack_vms_total{filter=\"error\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}))",
+     "k": "prometheus",
+     "n": "vmsError",
+     "re": "sum(max by (zone) (cloudstack_vms_total{filter=\"error\", }))",
+     "t": "VMs in error",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "sum(max by (zone) (cloudstack_vms_total{filter=\"running\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}))",
+     "k": "prometheus",
+     "n": "vmsRunning",
+     "re": "sum(max by (zone) (cloudstack_vms_total{filter=\"running\", }))",
+     "t": "VMs running",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone, filter) (cloudstack_volumes_total{job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})",
+     "k": "prometheus",
+     "n": "volumes",
+     "re": "max by (zone, filter) (cloudstack_volumes_total)",
+     "t": "Volumes",
+     "u": "short"
+    },
+    {
+     "d": "",
+     "e": "max by (zone) (cloudstack_host_vms_cores_total{filter=\"allocated\", hostname=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (sum by (zone) (max by (zone, hostname) (cloudstack_host_vms_cores_total{filter=\"total\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) > 0)",
+     "k": "prometheus",
+     "n": "zoneCoresAllocated",
+     "re": "max by (zone) (cloudstack_host_vms_cores_total{filter=\"allocated\", hostname=\"\", }) / (sum by (zone) (max by (zone, hostname) (cloudstack_host_vms_cores_total{filter=\"total\", hostname!=\"\", })) > 0)",
+     "t": "Zone cores allocated",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone) (cloudstack_host_cpu_usage_mhz_total{filter=\"allocated\", hostname=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (sum by (zone) (max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"total\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) > 0)",
+     "k": "prometheus",
+     "n": "zoneCpuAllocated",
+     "re": "max by (zone) (cloudstack_host_cpu_usage_mhz_total{filter=\"allocated\", hostname=\"\", }) / (sum by (zone) (max by (zone, hostname) (cloudstack_host_cpu_usage_mhz_total{filter=\"total\", hostname!=\"\", })) > 0)",
+     "t": "Zone CPU allocated",
+     "u": "percentunit"
+    },
+    {
+     "d": "",
+     "e": "max by (zone) (cloudstack_host_memory_usage_mibs_total{filter=\"allocated\", hostname=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"}) / (sum by (zone) (max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"total\", hostname!=\"\", job=~\"$job\", cluster=~\"$cluster\", zone=~\"$zone\"})) > 0)",
+     "k": "prometheus",
+     "n": "zoneMemAllocated",
+     "re": "max by (zone) (cloudstack_host_memory_usage_mibs_total{filter=\"allocated\", hostname=\"\", }) / (sum by (zone) (max by (zone, hostname) (cloudstack_host_memory_usage_mibs_total{filter=\"total\", hostname!=\"\", })) > 0)",
+     "t": "Zone memory allocated",
+     "u": "percentunit"
+    }
+   ],
+   "title": "CloudStack",
+   "uid": "observ-viz-cloudstack",
+   "whitebox": ""
+  },
   "system.docker": {
    "alerts": [
     {

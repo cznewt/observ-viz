@@ -15,7 +15,7 @@
 //                                             node_exporter, kube-state-metrics, OpenCost,
 //                                             anomaly exporter/scorer
 //   Platform / Monitoring / Alerting          Alertmanager, alert handler, Grafana, alerts overview
-//   Platform / Infrastructure / Compute       hosts: Linux, Windows, Docker, Proxmox VE
+//   Platform / Infrastructure / Compute       hosts: Linux, Windows, Docker, Proxmox VE, CloudStack
 //   Platform / Infrastructure / Network       UniFi, WireGuard
 //   Platform / Infrastructure / Storage       file sync and storage services: Syncthing,
 //                                             MinIO

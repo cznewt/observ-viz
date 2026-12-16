@@ -25,6 +25,8 @@
     windowsService: import 'libs/windows-service-observ-lib/main.libsonnet',
     // Proxmox VE hosts (node_exporter) + proxmox-exporter allocation, Platform / Infrastructure / Compute
     proxmox: import 'libs/proxmox-observ-lib/main.libsonnet',
+    // Apache CloudStack clouds (the management server's exporter), Platform / Infrastructure / Compute
+    cloudstack: import 'libs/cloudstack-observ-lib/main.libsonnet',
     processExporter: import 'libs/process-exporter-observ-lib/main.libsonnet',
   },
   kubernetes: {
