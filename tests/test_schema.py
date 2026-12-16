@@ -50,7 +50,7 @@ VALIDATOR = _Validator({"$ref": "#/definitions/Dashboard", "definitions": _DEFS}
 # without a single .grafana.dashboard are skipped at render time.
 LIBS = [
     "runtimes.golang", "runtimes.jvm", "runtimes.python", "runtimes.dotnet", "runtimes.nodejs",
-    "system.linux", "system.docker", "system.windows", "system.proxmox",
+    "system.linux", "system.docker", "system.windows", "system.proxmox", "system.cloudstack",
     "kubernetes.pod", "kubernetes.cadvisor", "kubernetes.coredns", "kubernetes.certManager",
     "databases.sql.postgres", "databases.sql.mysql",
     "databases.kv.redis", "databases.kv.memcached", "databases.kv.etcd",

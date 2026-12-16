@@ -213,7 +213,7 @@ five requests a second and one doing five thousand.
 | `databases.sql` | `mysql`, `postgres` |
 | `databases.timeseries` | `loki`, `mimir`, `tempo`, `pyroscope` (the LGTM stack) |
 | `collector` | `alloy` |
-| `system` | `linux` (node-exporter), `docker` (cAdvisor), `windows` |
+| `system` | `linux` (node-exporter), `docker` (cAdvisor), `windows`, `cloudstack` (cloudstack-observ-lib) — Apache CloudStack clouds, from the management server's exporter: hosts, primary and secondary storage, addresses and VLANs, VMs, domains; 9 alerts with promtool tests |
 | `kubernetes` | `pod`, `cadvisor` |
 | `runtimes` | `golang`, `jvm`, `python`, `dotnet`, `nodejs` |
 | `infra` | `prometheus` |
