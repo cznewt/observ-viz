@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""The Ceph pack's alerts (libs/ceph-observ-lib): Ceph's ceph-mixin alerts, unchanged.
+"""The Ceph pack's alerts (libs/ceph-observ-lib): Ceph's ceph-mixin alerts, unchanged but for two joins.
 
 - the pack's alerting rules are alerts.json's (ceph-mixin's prometheus_alerts.yml as Ceph renders
   it): the same groups in the same order, every rule's fields equal, observ-viz adding only
-  runbook_url (and dashboard_url, with a base URL configured);
+  runbook_url (and dashboard_url, with a base URL configured), and joining the alerts of JOINS on
+  the cluster;
+- tests/ceph_multi_cluster_test.yml: those alerts with two Ceph clusters;
 - Ceph's own promtool unit tests (tests/test_alerts.yml, from ceph-mixin's tests_alerts) run
   against the pack's rules, with what observ-viz adds taken out again: every case passes but the
   known failures below, and each known one still fails. They need promtool on PATH, or PROMTOOL
@@ -23,6 +25,11 @@ import yaml
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(ROOT, "libs", "ceph-observ-lib")
 ADDED = {"runbook_url", "dashboard_url"}
+# the alerts whose join observ-viz changes (main.libsonnet multiClusterJoins): Ceph's, then the pack's
+JOINS = {
+    "CephMonDownQuorumAtRisk": ("on() group_right(cluster)", "on(cluster) group_right()"),
+    "CephObjectMissing": ("on() group_right(cluster)", "on(cluster) group_right()"),
+}
 FAILS = []
 
 # Ceph's test cases that fail with promtool 3 (checked 2026-12-09, promtool 3.5.0, ceph-mixin tentacle
@@ -60,6 +67,8 @@ def check(cond, what):
 
 def without_added(rule):
     rule = dict(rule)
+    if rule.get("alert") in JOINS:
+        rule["expr"] = rule["expr"].replace(JOINS[rule["alert"]][1], JOINS[rule["alert"]][0])
     if "annotations" in rule:
         rule["annotations"] = {k: v for k, v in rule["annotations"].items() if k not in ADDED}
     return rule
@@ -77,7 +86,10 @@ def main():
     up_rules = [r for g in upstream["groups"] for r in g["rules"]]
     check(len(rules) == len(up_rules) == 99, "99 alerts (got %d)" % len(rules))
     differ = [u.get("alert") for r, u in zip(rules, up_rules) if without_added(r) != u]
-    check(not differ, "every rule's fields equal Ceph's, but for the links observ-viz adds%s" % (": " + ", ".join(differ[:5]) if differ else ""))
+    check(not differ, "every rule's fields equal Ceph's, but for the links and joins observ-viz adds%s" % (": " + ", ".join(differ[:5]) if differ else ""))
+    joined = {r["alert"]: r["expr"] for r in rules if r.get("alert") in JOINS}
+    check(all(JOINS[a][1] in e and JOINS[a][0] not in e for a, e in joined.items()) and len(joined) == len(JOINS),
+          "%s join on(cluster)" % " and ".join(sorted(JOINS)))
     check(all(r.get("annotations", {}).get("runbook_url") for r in rules), "every alert has a runbook_url")
     check(not [u for u in up_rules if ADDED & set(u.get("annotations", {}))], "Ceph's alerts set none of the annotations observ-viz adds")
     check(all("interval" not in g for g in rendered["groups"]), "the groups keep Ceph's evaluation interval (none set)")
@@ -116,6 +128,15 @@ def main():
             check(not new and not unknown_exprs, "Ceph's %d test cases pass, but the known failures%s"
                   % (len(tests.get("tests", [])), ": new " + ", ".join(new + unknown_exprs) if new or unknown_exprs else ""))
             check(not fixed, "every known failure still fails%s" % (": now passing " + ", ".join(fixed) if fixed else ""))
+            # observ-viz's own case: the joined alerts with two Ceph clusters
+            shutil.copy(os.path.join(ROOT, "tests", "ceph_multi_cluster_test.yml"), work)
+            only = [dict({k: v for k, v in r.items() if k != "annotations"}) for g in rendered["groups"] for r in g["rules"] if r.get("alert") in JOINS]
+            with open(os.path.join(work, "joined.yml"), "w", encoding="utf-8") as f:
+                yaml.safe_dump({"groups": [{"name": "joined", "rules": only}]}, f, sort_keys=False, allow_unicode=True)
+            run = subprocess.run([promtool, "test", "rules", "ceph_multi_cluster_test.yml"], cwd=work, capture_output=True, text=True)
+            if run.returncode:
+                print("\n".join("      " + line for line in (run.stdout + run.stderr).splitlines()[-30:]))
+            check(run.returncode == 0, "with two Ceph clusters, the joined alerts evaluate and fire for the right one")
             for name in sorted(alerts & set(KNOWN_ALERTS)):
                 print("        known: %s: %s" % (name, KNOWN_ALERTS[name]))
             for key in sorted(expr_keys):
