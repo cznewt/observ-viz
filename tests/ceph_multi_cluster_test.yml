@@ -1,0 +1,74 @@
+# observ-viz's test of the two Ceph alerts it joins on(cluster) (libs/ceph-observ-lib/main.libsonnet,
+# multiClusterJoins): two Ceph clusters, each with its own MON_DOWN / OBJECT_UNFOUND check. With Ceph's
+# on() join the ruler fails both rules ("multiple matches for labels"); joined on the cluster, each fires
+# for its own cluster only. Run by tests/test_ceph_alerts.py against the pack's two rendered rules, their
+# annotations taken out (Ceph's own tests check those).
+rule_files:
+  - joined.yml
+evaluation_interval: 1m
+tests:
+  # 3 monitors each. Cluster b has one down: at risk, as one more breaks the quorum, so it fires. Cluster a
+  # has two down: its quorum is gone already, which this alert ("at risk") leaves to others.
+  - interval: 1m
+    input_series:
+      - series: 'ceph_health_detail{name="MON_DOWN", cluster="a"}'
+        values: '1x14'
+      - series: 'ceph_health_detail{name="MON_DOWN", cluster="b"}'
+        values: '1x14'
+      - series: 'ceph_mon_quorum_status{ceph_daemon="mon.a", cluster="a"}'
+        values: '1x14'
+      - series: 'ceph_mon_quorum_status{ceph_daemon="mon.b", cluster="a"}'
+        values: '0x14'
+      - series: 'ceph_mon_quorum_status{ceph_daemon="mon.c", cluster="a"}'
+        values: '0x14'
+      - series: 'ceph_mon_metadata{ceph_daemon="mon.a", hostname="a1", cluster="a"}'
+        values: '1x14'
+      - series: 'ceph_mon_metadata{ceph_daemon="mon.b", hostname="a2", cluster="a"}'
+        values: '1x14'
+      - series: 'ceph_mon_metadata{ceph_daemon="mon.c", hostname="a3", cluster="a"}'
+        values: '1x14'
+      - series: 'ceph_mon_quorum_status{ceph_daemon="mon.a", cluster="b"}'
+        values: '1x14'
+      - series: 'ceph_mon_quorum_status{ceph_daemon="mon.b", cluster="b"}'
+        values: '1x14'
+      - series: 'ceph_mon_quorum_status{ceph_daemon="mon.c", cluster="b"}'
+        values: '0x14'
+      - series: 'ceph_mon_metadata{ceph_daemon="mon.a", hostname="b1", cluster="b"}'
+        values: '1x14'
+      - series: 'ceph_mon_metadata{ceph_daemon="mon.b", hostname="b2", cluster="b"}'
+        values: '1x14'
+      - series: 'ceph_mon_metadata{ceph_daemon="mon.c", hostname="b3", cluster="b"}'
+        values: '1x14'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CephMonDownQuorumAtRisk
+        exp_alerts:
+          - exp_labels:
+              cluster: b
+              severity: critical
+              type: ceph_default
+              oid: 1.3.6.1.4.1.50495.1.2.1.3.1
+  # an unfound object in cluster b, whose OSDs are all up; cluster a has an OSD down
+  - interval: 1m
+    input_series:
+      - series: 'ceph_health_detail{name="OBJECT_UNFOUND", cluster="a"}'
+        values: '1x14'
+      - series: 'ceph_health_detail{name="OBJECT_UNFOUND", cluster="b"}'
+        values: '1x14'
+      - series: 'ceph_osd_up{ceph_daemon="osd.0", cluster="a"}'
+        values: '0x14'
+      - series: 'ceph_osd_metadata{ceph_daemon="osd.0", cluster="a"}'
+        values: '1x14'
+      - series: 'ceph_osd_up{ceph_daemon="osd.0", cluster="b"}'
+        values: '1x14'
+      - series: 'ceph_osd_metadata{ceph_daemon="osd.0", cluster="b"}'
+        values: '1x14'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CephObjectMissing
+        exp_alerts:
+          - exp_labels:
+              cluster: b
+              severity: critical
+              type: ceph_default
+              oid: 1.3.6.1.4.1.50495.1.2.1.10.1

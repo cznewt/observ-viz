@@ -29,7 +29,7 @@ The `cluster` label tells Ceph clusters apart: put the same value on everything 
 
 ## The alerts
 
-All of ceph-mixin's: 99 alerts in 16 groups (cluster health, mon, osd, mds, mgr, pgs, nodes, pools, healthchecks, cephadm, hardware, PrometheusServer, rados, generic, rbdmirror, nvmeof), unchanged in `alerts.json`. observ-viz adds each one's `runbook_url`. Their `documentation` annotations link Ceph's health checks.
+All of ceph-mixin's: 99 alerts in 16 groups (cluster health, mon, osd, mds, mgr, pgs, nodes, pools, healthchecks, cephadm, hardware, PrometheusServer, rados, generic, rbdmirror, nvmeof), unchanged in `alerts.json`. observ-viz adds each one's `runbook_url`, and joins two of them on the cluster: `CephMonDownQuorumAtRisk` and `CephObjectMissing` join `on(cluster)`, as Ceph's `on()` fails the rule with more than one Ceph cluster. Their `documentation` annotations link Ceph's health checks.
 
 ## Tests
 

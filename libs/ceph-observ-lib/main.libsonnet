@@ -16,7 +16,8 @@
 // ceph-mixin matches on ceph_daemon or pool_id alone, so that several clusters picked at once don't collide.
 //
 // The alerts are ceph-mixin's prometheus_alerts.yml as Ceph renders it, every group, rule and field
-// unchanged (alerts.json); observ-viz adds only each alert's runbook_url and dashboard_url.
+// unchanged (alerts.json), but for the joins of multiClusterJoins below; observ-viz adds only each alert's
+// runbook_url and dashboard_url.
 // tests/test_ceph_alerts.py checks that and runs Ceph's own promtool tests against them.
 // Usage:
 //   g.libs.storage.ceph.new({ defaultCluster: 'cloudstack-kvm-hosts' }).grafana.dashboard
@@ -27,6 +28,24 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
 {
   // ceph-mixin's rendered alerts (prometheus_alerts.yml), as JSON: { groups: [...] }
   upstreamAlerts:: import 'libs/ceph-observ-lib/alerts.json',
+
+  // Two of ceph-mixin's alerts join a health check to a count per cluster on(): right with one Ceph, but with
+  // several each check matches every cluster's count and the ruler fails the rule ("multiple matches for
+  // labels"). They join on(cluster) instead; group_right() keeps the count's labels, as Ceph's join does
+  // (Prometheus rejects a label in both on() and group_right()).
+  multiClusterJoins:: {
+    CephMonDownQuorumAtRisk: ['on() group_right(cluster)', 'on(cluster) group_right()'],
+    CephObjectMissing: ['on() group_right(cluster)', 'on(cluster) group_right()'],
+  },
+  alertGroups::
+    local fixes = self.multiClusterJoins;
+    local fix(r) =
+      if std.objectHas(r, 'alert') && std.objectHas(fixes, r.alert) then
+        local f = fixes[r.alert];
+        assert std.length(std.findSubstr(f[0], r.expr)) == 1 : 'ceph-mixin changed ' + r.alert + "'s join";
+        r { expr: std.strReplace(r.expr, f[0], f[1]) }
+      else r;
+    [g { rules: [fix(r) for r in g.rules] } for g in self.upstreamAlerts.groups],
 
   new(config={}):
     local cfg = {
@@ -235,5 +254,5 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           f_network: signals.hostNetwork.asTimeSeries('Network, in and out'),
         },
       },
-    ], self.upstreamAlerts.groups),
+    ], self.alertGroups),
 }
