@@ -22,6 +22,9 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       varMetric: 'pg_up',
       // static label filter for the alerting/recording rules (no dashboard vars).
       ruleSelector: '',
+      // PostgresReplicationLag: a standby's replay lag in seconds (warning / critical)
+      replicationLagWarningSeconds: 300,
+      replicationLagCriticalSeconds: 900,
       docTabs: true,  // add Signals + Runbooks reference tabs (built from this pack)
       // deploy target: Components / Database (nested Grafana folders; loader creates both).
       // the shared tabbed board: Overview + a tab per signal group
@@ -114,6 +117,28 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           'warning',
           {},
           { summary: 'Deadlocks detected on {{ $labels.instance }}.' }
+        ),
+        alert.rule.new(
+          'PostgresReplicationLag',
+          'pg_replication_lag_seconds%(rb)s > %(t)s and pg_replication_is_replica%(rb)s == 1' % { rb: rsBrace, t: cfg.replicationLagWarningSeconds },
+          '5m',
+          'warning',
+          {},
+          {
+            summary: 'A PostgreSQL standby is more than %s minutes behind.' % std.round(cfg.replicationLagWarningSeconds / 60),
+            description: 'The standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.',
+          }
+        ),
+        alert.rule.new(
+          'PostgresReplicationLag',
+          'pg_replication_lag_seconds%(rb)s > %(t)s and pg_replication_is_replica%(rb)s == 1' % { rb: rsBrace, t: cfg.replicationLagCriticalSeconds },
+          '5m',
+          'critical',
+          {},
+          {
+            summary: 'A PostgreSQL standby is more than %s minutes behind.' % std.round(cfg.replicationLagCriticalSeconds / 60),
+            description: 'The standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.',
+          }
         ),
       ]),
     ], [

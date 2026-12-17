@@ -1,0 +1,40 @@
+# promtool tests of system.linux's filesystem parameters, run by tests/test_lib_alerts.py
+# with { fsExcludeMountpoints: '/storage', fsAlmostOutOfSpaceWarningPercent: 6 }:
+# a mountpoint left out, and a threshold moved from 5 to 6 % free.
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: almost out of space, with an excluded mountpoint and a 6 % threshold
+    interval: 1m
+    input_series:
+      # h1 / 5.5 % free (fires at 6 %, not at the default 5 %); h1 /storage 1 % free (left out);
+      # h2 / 7 % free (quiet)
+      - series: 'node_filesystem_avail_bytes{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '55x60'
+      - series: 'node_filesystem_size_bytes{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '1000x60'
+      - series: 'node_filesystem_readonly{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '0x60'
+      - series: 'node_filesystem_avail_bytes{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/sdb1", fstype="xfs", mountpoint="/storage"}'
+        values: '10x60'
+      - series: 'node_filesystem_size_bytes{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/sdb1", fstype="xfs", mountpoint="/storage"}'
+        values: '1000x60'
+      - series: 'node_filesystem_readonly{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/sdb1", fstype="xfs", mountpoint="/storage"}'
+        values: '0x60'
+      - series: 'node_filesystem_avail_bytes{cluster="c1", instance="h2", job="integrations/node_exporter", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '70x60'
+      - series: 'node_filesystem_size_bytes{cluster="c1", instance="h2", job="integrations/node_exporter", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '1000x60'
+      - series: 'node_filesystem_readonly{cluster="c1", instance="h2", job="integrations/node_exporter", device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NodeFilesystemAlmostOutOfSpace
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: NodeFilesystemAlmostOutOfSpace
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: h1, job: integrations/node_exporter, device: /dev/sda1, fstype: ext4, mountpoint: / }
+            exp_annotations: { summary: "Filesystem has less than 6% space left." }

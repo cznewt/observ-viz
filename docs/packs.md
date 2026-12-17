@@ -222,6 +222,46 @@ five requests a second and one doing five thousand.
 | _cross-cutting_ | `alerts` (alerts-observ-lib), `logs` (logs-lib) — signals + annotations + reusable panels, built on common-lib |
 | _Sentry_ | `sentry` (sentry-lib) — errors, issues, events, performance, release health and usage from the Sentry datasource |
 
+## Alerts behind Grafana Alloy
+
+Alloy runs most exporters inside itself (`prometheus.exporter.unix`, `.mysql`,
+`.elasticsearch`, `.cadvisor`, `.blackbox`, ...). Then `up` belongs to the scrape of
+Alloy's own endpoint and stays 1 when the service or the exporter is broken, and a
+pushing Alloy that stops leaves no `up` at all. The packs' alerts take that into account,
+and their promtool tests (`libs/<pack>/tests/test_alerts*.yml`, run by
+`just lib-alerts`) use series labelled the way Alloy's integrations label them.
+
+- **`alloyEmbedded: true`** (`system.docker`, `monitoring.blackboxExporter`): leaves out
+  `CadvisorDown` and `BlackboxConfigReloadFailed`, which can't work inside Alloy. A broken
+  component shows as `collector.alloy`'s `AlloyComponentUnhealthy` instead.
+- **`ElasticsearchDown`** fires on the exporter's failed health query
+  (`elasticsearch_cluster_health_up == 0`) as well as on its own target down.
+- **`NodeStoppedReporting`** (`system.linux`): a host that sent node metrics during
+  `stoppedReportingWindow` (1d) and sends none now.
+
+Parameters, with their defaults:
+
+| Pack | Parameters |
+|---|---|
+| `system.linux` | `fsFillingUpWarningPercent` 40, `fsFillingUpCriticalPercent` 20, `fsAlmostOutOfSpaceWarningPercent` 5, `fsAlmostOutOfSpaceCriticalPercent` 3, `fsExcludeMountpoints` '' (a regex of mountpoints the four filesystem space alerts leave out); `swapWarningPercent` 95, `swapCriticalPercent` 99, `memoryCriticalPercent` 99, `conntrackCriticalPercent` 85; `auditLogMountpoint` '/var/log/audit', `auditLogWarningFreePercent` 55, `auditLogCriticalFreePercent` 50; `linkFlapExcludeDevices` (container, bridge and guest interfaces); `stoppedReportingWindow` '1d' |
+| `databases.sql.mysql` | `connectionsWarningRatio` 0.8, `connectionsCriticalRatio` 0.9, `replicationLagWarningSeconds` 300, `replicationLagCriticalSeconds` 900 |
+| `databases.sql.postgres` | `replicationLagWarningSeconds` 300, `replicationLagCriticalSeconds` 900 |
+| `databases.search.elasticsearch` | `snapshotMaxAgeHours` 26, `unassignedShardsFor` '30m' |
+| `system.windows` | `diskFreeWarningPercent` 10, `diskFreeCriticalPercent` 5, `diskExcludeVolumes` 'HarddiskVolume.+' |
+| `system.docker`, `monitoring.blackboxExporter` | `alloyEmbedded` false |
+
+The alerts they drive:
+
+| Pack | Alerts |
+|---|---|
+| `system.linux` | `NodeSwapHighUtilization`, `NodeMemoryCriticalUtilization`, `NodeFilesystemBecameReadOnly`, `NodeAuditLogFilesystemSpaceLow` (CIS-hardened hosts), `NodeNetworkLinkFlapping`, `NodeConntrackTableCritical`, `NodeStoppedReporting` |
+| `collector.alloy` | `AlloyComponentUnhealthy` |
+| `databases.sql.mysql` | `MysqlConnectionsNearLimit`, `MysqlReplicationNotRunning`, `MysqlReplicationLag` (both the `slave_` and the `replica_` names), `MysqlGaleraNotPrimary`, `MysqlGaleraNotReady`, `MysqlGaleraNotSynced`, `MysqlGaleraClusterShrank` |
+| `databases.sql.postgres` | `PostgresReplicationLag` |
+| `databases.document.mongodb` | `MongodbReplicaSetWithoutPrimary` |
+| `databases.search.elasticsearch` | `ElasticsearchSnapshotTooOld`, `ElasticsearchUnassignedShards` |
+| `system.windows` | `WindowsDiskAlmostFull`, `WindowsClusterNodeDown`, `WindowsClusterResourceFailed`, `WindowsClusterGroupNotOnline` (collector `mscluster`), `IisAppPoolNotRunning` (collector `iis`) |
+
 ## Adding a pack
 
 A pack is ~60 lines: define signals, group them, call `pack.build`:

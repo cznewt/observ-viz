@@ -4263,6 +4263,16 @@
      "s": "Alloy controller evaluation queue on {{ $labels.instance }} is not draining.",
      "sev": "warning",
      "u": "https://cznewt.github.io/observ-viz/runbooks/alloycontrollerqueuehigh/"
+    },
+    {
+     "d": "{{ $value }} component(s) of Alloy on {{ $labels.instance }} are unhealthy - its UI or `alloy_component_evaluation_*` shows which, and why.",
+     "e": "alloy_component_controller_running_components{health_type=\"unhealthy\"} > 0",
+     "f": "15m",
+     "n": "AlloyComponentUnhealthy",
+     "rb": "### Meaning\n\nAn Alloy component is unhealthy, so its part of the config isn't working.\n\n{{ $value }} component(s) of Alloy on {{ $labels.instance }} are unhealthy - its UI or `alloy_component_evaluation_*` shows which, and why.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nalloy_component_controller_running_components{health_type=\"unhealthy\"} > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "An Alloy component is unhealthy, so its part of the config isn't working.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/alloycomponentunhealthy/"
     }
    ],
    "description": "Grafana Alloy self-monitoring: pipeline components, evaluation latency, remote-write throughput and backlog, process resources.",
@@ -4477,6 +4487,16 @@
      "s": "MongoDB runs out of connections.",
      "sev": "warning",
      "u": "https://cznewt.github.io/observ-viz/runbooks/mongodbtoomanyconnections/"
+    },
+    {
+     "d": "{{ $labels.instance }} sees no PRIMARY in replica set {{ $labels.rs_nm }}: the set takes no writes.",
+     "e": "group by (cluster, instance, rs_nm) (mongodb_rs_myState)\nunless on (cluster, instance, rs_nm)\ngroup by (cluster, instance, rs_nm) (mongodb_rs_members_state{member_state=\"PRIMARY\"})\n",
+     "f": "5m",
+     "n": "MongodbReplicaSetWithoutPrimary",
+     "rb": "### Meaning\n\nA MongoDB replica set has no PRIMARY.\n\n{{ $labels.instance }} sees no PRIMARY in replica set {{ $labels.rs_nm }}: the set takes no writes.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\ngroup by (cluster, instance, rs_nm) (mongodb_rs_myState)\nunless on (cluster, instance, rs_nm)\ngroup by (cluster, instance, rs_nm) (mongodb_rs_members_state{member_state=\"PRIMARY\"})\n\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A MongoDB replica set has no PRIMARY.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mongodbreplicasetwithoutprimary/"
     }
    ],
    "description": "MongoDB servers from percona/mongodb_exporter: operations, connections and cursors, WiredTiger cache and memory, replica set health and replication, database sizes.",
@@ -5363,12 +5383,12 @@
   "databases.search.elasticsearch": {
    "alerts": [
     {
-     "d": "elasticsearch_exporter {{ $labels.instance }} has disappeared from target discovery - Elasticsearch is not monitored.",
-     "e": "(up == 0) and on (job, instance) (max_over_time(elasticsearch_cluster_health_number_of_nodes[1d]))",
+     "d": "Elasticsearch behind {{ $labels.instance }} does not answer the exporter's health query, or the exporter itself is down - Elasticsearch is not monitored.",
+     "e": "(elasticsearch_cluster_health_up == 0) or ((up == 0) and on (job, instance) (max_over_time(elasticsearch_cluster_health_number_of_nodes[1d])))",
      "f": "5m",
      "n": "ElasticsearchDown",
-     "rb": "### Meaning\n\nThe Elasticsearch exporter is down.\n\nelasticsearch_exporter {{ $labels.instance }} has disappeared from target discovery - Elasticsearch is not monitored.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(up == 0) and on (job, instance) (max_over_time(elasticsearch_cluster_health_number_of_nodes[1d]))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
-     "s": "The Elasticsearch exporter is down.",
+     "rb": "### Meaning\n\nElasticsearch or its exporter is down.\n\nElasticsearch behind {{ $labels.instance }} does not answer the exporter's health query, or the exporter itself is down - Elasticsearch is not monitored.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(elasticsearch_cluster_health_up == 0) or ((up == 0) and on (job, instance) (max_over_time(elasticsearch_cluster_health_number_of_nodes[1d])))\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "Elasticsearch or its exporter is down.",
      "sev": "critical",
      "u": "https://cznewt.github.io/observ-viz/runbooks/elasticsearchdown/"
     },
@@ -5431,6 +5451,26 @@
      "s": "Elasticsearch rejects work.",
      "sev": "warning",
      "u": "https://cznewt.github.io/observ-viz/runbooks/elasticsearchthreadpoolrejections/"
+    },
+    {
+     "d": "The newest snapshot in repository {{ $labels.repository }} is {{ printf \"%.0f\" $value }} hours old - check the snapshot policy and the repository.",
+     "e": "(time() - elasticsearch_snapshot_stats_latest_snapshot_timestamp_seconds) / 3600 > 26",
+     "f": "15m",
+     "n": "ElasticsearchSnapshotTooOld",
+     "rb": "### Meaning\n\nThe newest successful Elasticsearch snapshot is older than 26 hours.\n\nThe newest snapshot in repository {{ $labels.repository }} is {{ printf \"%.0f\" $value }} hours old - check the snapshot policy and the repository.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(time() - elasticsearch_snapshot_stats_latest_snapshot_timestamp_seconds) / 3600 > 26\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "The newest successful Elasticsearch snapshot is older than 26 hours.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/elasticsearchsnapshottooold/"
+    },
+    {
+     "d": "Elasticsearch in {{ $labels.cluster }} has {{ $value }} unassigned shards - the allocation explain API says why.",
+     "e": "elasticsearch_cluster_health_unassigned_shards > 0",
+     "f": "30m",
+     "n": "ElasticsearchUnassignedShards",
+     "rb": "### Meaning\n\nElasticsearch has shards that aren't assigned to a node.\n\nElasticsearch in {{ $labels.cluster }} has {{ $value }} unassigned shards - the allocation explain API says why.\n\nIt fires when the expression below holds for 30m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nelasticsearch_cluster_health_unassigned_shards > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "Elasticsearch has shards that aren't assigned to a node.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/elasticsearchunassignedshards/"
     }
    ],
    "description": "Elasticsearch clusters from elasticsearch_exporter: cluster health and shards, documents, and per node the heap, CPU, data disk, circuit breakers, thread pools and transport.",
@@ -5790,6 +5830,96 @@
      "s": "MySQL on {{ $labels.instance }} has more than 200 connected threads.",
      "sev": "warning",
      "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlhighconnections/"
+    },
+    {
+     "d": "MySQL on {{ $labels.instance }} uses {{ $value | humanizePercentage }} of max_connections; at the limit it refuses new clients.",
+     "e": "mysql_global_status_threads_connected / mysql_global_variables_max_connections > 0.80000000000000004",
+     "f": "15m",
+     "n": "MysqlConnectionsNearLimit",
+     "rb": "### Meaning\n\nMySQL uses more than 80 % of max_connections.\n\nMySQL on {{ $labels.instance }} uses {{ $value | humanizePercentage }} of max_connections; at the limit it refuses new clients.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmysql_global_status_threads_connected / mysql_global_variables_max_connections > 0.80000000000000004\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "MySQL uses more than 80 % of max_connections.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlconnectionsnearlimit/"
+    },
+    {
+     "d": "MySQL on {{ $labels.instance }} uses {{ $value | humanizePercentage }} of max_connections; at the limit it refuses new clients.",
+     "e": "mysql_global_status_threads_connected / mysql_global_variables_max_connections > 0.90000000000000002",
+     "f": "15m",
+     "n": "MysqlConnectionsNearLimit",
+     "rb": "### Meaning\n\nMySQL uses more than 90 % of max_connections.\n\nMySQL on {{ $labels.instance }} uses {{ $value | humanizePercentage }} of max_connections; at the limit it refuses new clients.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmysql_global_status_threads_connected / mysql_global_variables_max_connections > 0.90000000000000002\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "MySQL uses more than 90 % of max_connections.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlconnectionsnearlimit/"
+    },
+    {
+     "d": "Replication on {{ $labels.instance }} is stopped: the replica no longer follows its source.",
+     "e": "mysql_slave_status_slave_io_running == 0 or mysql_slave_status_slave_sql_running == 0\nor mysql_slave_status_replica_io_running == 0 or mysql_slave_status_replica_sql_running == 0\n",
+     "f": "5m",
+     "n": "MysqlReplicationNotRunning",
+     "rb": "### Meaning\n\nA MySQL replica's IO or SQL thread isn't running.\n\nReplication on {{ $labels.instance }} is stopped: the replica no longer follows its source.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmysql_slave_status_slave_io_running == 0 or mysql_slave_status_slave_sql_running == 0\nor mysql_slave_status_replica_io_running == 0 or mysql_slave_status_replica_sql_running == 0\n\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A MySQL replica's IO or SQL thread isn't running.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlreplicationnotrunning/"
+    },
+    {
+     "d": "The replica on {{ $labels.instance }} is {{ $value | humanizeDuration }} behind its source.",
+     "e": "mysql_slave_status_seconds_behind_master > 300 or mysql_slave_status_seconds_behind_source > 300",
+     "f": "15m",
+     "n": "MysqlReplicationLag",
+     "rb": "### Meaning\n\nA MySQL replica is more than 5 minutes behind.\n\nThe replica on {{ $labels.instance }} is {{ $value | humanizeDuration }} behind its source.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmysql_slave_status_seconds_behind_master > 300 or mysql_slave_status_seconds_behind_source > 300\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A MySQL replica is more than 5 minutes behind.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlreplicationlag/"
+    },
+    {
+     "d": "The replica on {{ $labels.instance }} is {{ $value | humanizeDuration }} behind its source.",
+     "e": "mysql_slave_status_seconds_behind_master > 900 or mysql_slave_status_seconds_behind_source > 900",
+     "f": "15m",
+     "n": "MysqlReplicationLag",
+     "rb": "### Meaning\n\nA MySQL replica is more than 15 minutes behind.\n\nThe replica on {{ $labels.instance }} is {{ $value | humanizeDuration }} behind its source.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmysql_slave_status_seconds_behind_master > 900 or mysql_slave_status_seconds_behind_source > 900\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A MySQL replica is more than 15 minutes behind.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlreplicationlag/"
+    },
+    {
+     "d": "{{ $labels.instance }} is in a non-Primary or disconnected component: it refuses writes (a split or a lost quorum).",
+     "e": "mysql_global_status_wsrep_cluster_status != 1",
+     "f": "5m",
+     "n": "MysqlGaleraNotPrimary",
+     "rb": "### Meaning\n\nA Galera node isn't part of the Primary component.\n\n{{ $labels.instance }} is in a non-Primary or disconnected component: it refuses writes (a split or a lost quorum).\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmysql_global_status_wsrep_cluster_status != 1\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Galera node isn't part of the Primary component.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlgaleranotprimary/"
+    },
+    {
+     "d": "wsrep_ready is OFF on {{ $labels.instance }}: it answers no queries.",
+     "e": "mysql_global_status_wsrep_ready != 1",
+     "f": "5m",
+     "n": "MysqlGaleraNotReady",
+     "rb": "### Meaning\n\nA Galera node doesn't accept queries.\n\nwsrep_ready is OFF on {{ $labels.instance }}: it answers no queries.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmysql_global_status_wsrep_ready != 1\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Galera node doesn't accept queries.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlgaleranotready/"
+    },
+    {
+     "d": "{{ $labels.instance }} is in wsrep state {{ $value }} (1 joining, 2 donor, 3 joined, 4 synced) for 15 minutes.",
+     "e": "mysql_global_status_wsrep_local_state != 4",
+     "f": "15m",
+     "n": "MysqlGaleraNotSynced",
+     "rb": "### Meaning\n\nA Galera node isn't Synced.\n\n{{ $labels.instance }} is in wsrep state {{ $value }} (1 joining, 2 donor, 3 joined, 4 synced) for 15 minutes.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmysql_global_status_wsrep_local_state != 4\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Galera node isn't Synced.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlgaleranotsynced/"
+    },
+    {
+     "d": "{{ $labels.instance }} sees {{ $value }} nodes in its cluster, fewer than during the past day.",
+     "e": "mysql_global_status_wsrep_cluster_size < max_over_time(mysql_global_status_wsrep_cluster_size[1d])",
+     "f": "15m",
+     "n": "MysqlGaleraClusterShrank",
+     "rb": "### Meaning\n\nThe Galera cluster has fewer nodes than during the past day.\n\n{{ $labels.instance }} sees {{ $value }} nodes in its cluster, fewer than during the past day.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nmysql_global_status_wsrep_cluster_size < max_over_time(mysql_global_status_wsrep_cluster_size[1d])\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "The Galera cluster has fewer nodes than during the past day.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/mysqlgaleraclustershrank/"
     }
    ],
    "description": "Runtime signals for every instance matching the selected job.",
@@ -5948,6 +6078,26 @@
      "s": "Deadlocks detected on {{ $labels.instance }}.",
      "sev": "warning",
      "u": "https://cznewt.github.io/observ-viz/runbooks/postgresdeadlocks/"
+    },
+    {
+     "d": "The standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.",
+     "e": "pg_replication_lag_seconds > 300 and pg_replication_is_replica == 1",
+     "f": "5m",
+     "n": "PostgresReplicationLag",
+     "rb": "### Meaning\n\nA PostgreSQL standby is more than 5 minutes behind.\n\nThe standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\npg_replication_lag_seconds > 300 and pg_replication_is_replica == 1\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A PostgreSQL standby is more than 5 minutes behind.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/postgresreplicationlag/"
+    },
+    {
+     "d": "The standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.",
+     "e": "pg_replication_lag_seconds > 900 and pg_replication_is_replica == 1",
+     "f": "5m",
+     "n": "PostgresReplicationLag",
+     "rb": "### Meaning\n\nA PostgreSQL standby is more than 15 minutes behind.\n\nThe standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\npg_replication_lag_seconds > 900 and pg_replication_is_replica == 1\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A PostgreSQL standby is more than 15 minutes behind.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/postgresreplicationlag/"
     }
    ],
    "description": "Runtime signals for every instance matching the selected job.",
@@ -23952,6 +24102,16 @@
      "s": "Alloy controller evaluation queue on {{ $labels.instance }} is not draining.",
      "sev": "warning",
      "u": "https://cznewt.github.io/observ-viz/runbooks/alloycontrollerqueuehigh/"
+    },
+    {
+     "d": "{{ $value }} component(s) of Alloy on {{ $labels.instance }} are unhealthy - its UI or `alloy_component_evaluation_*` shows which, and why.",
+     "e": "alloy_component_controller_running_components{health_type=\"unhealthy\"} > 0",
+     "f": "15m",
+     "n": "AlloyComponentUnhealthy",
+     "rb": "### Meaning\n\nAn Alloy component is unhealthy, so its part of the config isn't working.\n\n{{ $value }} component(s) of Alloy on {{ $labels.instance }} are unhealthy - its UI or `alloy_component_evaluation_*` shows which, and why.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nalloy_component_controller_running_components{health_type=\"unhealthy\"} > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "An Alloy component is unhealthy, so its part of the config isn't working.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/alloycomponentunhealthy/"
     }
    ],
    "description": "Alloy as a service, wherever it runs: its pods, their resources and logs first, then its own metrics, then only the platform tabs that have data (Kubernetes, containers, Docker, systemd, process, ingress, Windows, logs, the Backstage catalog entry), alerts and Kubernetes event annotations.",
@@ -27245,6 +27405,26 @@
      "s": "Deadlocks detected on {{ $labels.instance }}.",
      "sev": "warning",
      "u": "https://cznewt.github.io/observ-viz/runbooks/postgresdeadlocks/"
+    },
+    {
+     "d": "The standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.",
+     "e": "pg_replication_lag_seconds > 300 and pg_replication_is_replica == 1",
+     "f": "5m",
+     "n": "PostgresReplicationLag",
+     "rb": "### Meaning\n\nA PostgreSQL standby is more than 5 minutes behind.\n\nThe standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\npg_replication_lag_seconds > 300 and pg_replication_is_replica == 1\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A PostgreSQL standby is more than 5 minutes behind.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/postgresreplicationlag/"
+    },
+    {
+     "d": "The standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.",
+     "e": "pg_replication_lag_seconds > 900 and pg_replication_is_replica == 1",
+     "f": "5m",
+     "n": "PostgresReplicationLag",
+     "rb": "### Meaning\n\nA PostgreSQL standby is more than 15 minutes behind.\n\nThe standby {{ $labels.instance }} replays {{ $value | humanizeDuration }} behind its primary.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\npg_replication_lag_seconds > 900 and pg_replication_is_replica == 1\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A PostgreSQL standby is more than 15 minutes behind.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/postgresreplicationlag/"
     }
    ],
    "description": "Backstage as a service, wherever it runs: its pods, their resources and logs first, then its own metrics, then only the platform tabs that have data (Kubernetes, containers, Docker, systemd, process, ingress, Windows, logs, the Backstage catalog entry), alerts and Kubernetes event annotations.",
@@ -33964,6 +34144,16 @@
      "s": "Alloy controller evaluation queue on {{ $labels.instance }} is not draining.",
      "sev": "warning",
      "u": "https://cznewt.github.io/observ-viz/runbooks/alloycontrollerqueuehigh/"
+    },
+    {
+     "d": "{{ $value }} component(s) of Alloy on {{ $labels.instance }} are unhealthy - its UI or `alloy_component_evaluation_*` shows which, and why.",
+     "e": "alloy_component_controller_running_components{health_type=\"unhealthy\"} > 0",
+     "f": "15m",
+     "n": "AlloyComponentUnhealthy",
+     "rb": "### Meaning\n\nAn Alloy component is unhealthy, so its part of the config isn't working.\n\n{{ $value }} component(s) of Alloy on {{ $labels.instance }} are unhealthy - its UI or `alloy_component_evaluation_*` shows which, and why.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nalloy_component_controller_running_components{health_type=\"unhealthy\"} > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "An Alloy component is unhealthy, so its part of the config isn't working.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/alloycomponentunhealthy/"
     }
    ],
    "description": "K8s-monitoring as a service, wherever it runs: its pods, their resources and logs first, then its own metrics, then only the platform tabs that have data (Kubernetes, containers, Docker, systemd, process, ingress, Windows, logs, the Backstage catalog entry), alerts and Kubernetes event annotations.",
@@ -44610,6 +44800,96 @@
      "s": "Bonding interface is degraded.",
      "sev": "warning",
      "u": "https://runbooks.prometheus-operator.dev/runbooks/node/nodebondingdegraded"
+    },
+    {
+     "d": "{{ $labels.instance }} uses {{ printf \"%.1f\" $value }}% of its swap: memory is short, and swapping slows it down.",
+     "e": "(1 - node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes) * 100 > 95 and node_memory_SwapTotal_bytes > 0",
+     "f": "15m",
+     "n": "NodeSwapHighUtilization",
+     "rb": "### Meaning\n\nMore than 95 % of swap is used.\n\n{{ $labels.instance }} uses {{ printf \"%.1f\" $value }}% of its swap: memory is short, and swapping slows it down.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(1 - node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes) * 100 > 95 and node_memory_SwapTotal_bytes > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "More than 95 % of swap is used.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodeswaphighutilization/"
+    },
+    {
+     "d": "{{ $labels.instance }} uses {{ printf \"%.1f\" $value }}% of its swap: when it is full, the OOM killer stops processes.",
+     "e": "(1 - node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes) * 100 > 99 and node_memory_SwapTotal_bytes > 0",
+     "f": "15m",
+     "n": "NodeSwapHighUtilization",
+     "rb": "### Meaning\n\nMore than 99 % of swap is used.\n\n{{ $labels.instance }} uses {{ printf \"%.1f\" $value }}% of its swap: when it is full, the OOM killer stops processes.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n(1 - node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes) * 100 > 99 and node_memory_SwapTotal_bytes > 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "More than 99 % of swap is used.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodeswaphighutilization/"
+    },
+    {
+     "d": "{{ $labels.instance }} uses {{ printf \"%.1f\" $value }}% of its memory: the OOM killer stops processes next.",
+     "e": "100 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes * 100 > 99",
+     "f": "15m",
+     "n": "NodeMemoryCriticalUtilization",
+     "rb": "### Meaning\n\nMore than 99 % of memory is used.\n\n{{ $labels.instance }} uses {{ printf \"%.1f\" $value }}% of its memory: the OOM killer stops processes next.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\n100 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes * 100 > 99\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "More than 99 % of memory is used.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodememorycriticalutilization/"
+    },
+    {
+     "d": "{{ $labels.mountpoint }} ({{ $labels.device }}) on {{ $labels.instance }} was writable and is read-only now - usually the kernel remounted it after I/O errors.",
+     "e": "node_filesystem_readonly{fstype!~\"tmpfs|ramfs|squashfs|iso9660|overlay|nsfs|erofs|autofs\", mountpoint!=\"\"} == 1\nand on (cluster, instance, device, mountpoint)\nmin_over_time(node_filesystem_readonly{fstype!~\"tmpfs|ramfs|squashfs|iso9660|overlay|nsfs|erofs|autofs\", mountpoint!=\"\"}[1d] offset 5m) == 0\n",
+     "f": "5m",
+     "n": "NodeFilesystemBecameReadOnly",
+     "rb": "### Meaning\n\nA filesystem became read-only.\n\n{{ $labels.mountpoint }} ({{ $labels.device }}) on {{ $labels.instance }} was writable and is read-only now - usually the kernel remounted it after I/O errors.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nnode_filesystem_readonly{fstype!~\"tmpfs|ramfs|squashfs|iso9660|overlay|nsfs|erofs|autofs\", mountpoint!=\"\"} == 1\nand on (cluster, instance, device, mountpoint)\nmin_over_time(node_filesystem_readonly{fstype!~\"tmpfs|ramfs|squashfs|iso9660|overlay|nsfs|erofs|autofs\", mountpoint!=\"\"}[1d] offset 5m) == 0\n\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A filesystem became read-only.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodefilesystembecamereadonly/"
+    },
+    {
+     "d": "{{ $labels.mountpoint }} on {{ $labels.instance }} has {{ printf \"%.1f\" $value }}% free. When it fills, auditd halts the host or takes it to single-user mode, as the CIS benchmark sets it up.",
+     "e": "node_filesystem_avail_bytes{mountpoint=\"/var/log/audit\", fstype!=\"\"} / node_filesystem_size_bytes{mountpoint=\"/var/log/audit\", fstype!=\"\"} * 100 < 55",
+     "f": "15m",
+     "n": "NodeAuditLogFilesystemSpaceLow",
+     "rb": "### Meaning\n\nLess than 55 % of the audit log filesystem is free.\n\n{{ $labels.mountpoint }} on {{ $labels.instance }} has {{ printf \"%.1f\" $value }}% free. When it fills, auditd halts the host or takes it to single-user mode, as the CIS benchmark sets it up.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nnode_filesystem_avail_bytes{mountpoint=\"/var/log/audit\", fstype!=\"\"} / node_filesystem_size_bytes{mountpoint=\"/var/log/audit\", fstype!=\"\"} * 100 < 55\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "Less than 55 % of the audit log filesystem is free.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodeauditlogfilesystemspacelow/"
+    },
+    {
+     "d": "{{ $labels.mountpoint }} on {{ $labels.instance }} has {{ printf \"%.1f\" $value }}% free. When it fills, auditd halts the host or takes it to single-user mode, as the CIS benchmark sets it up.",
+     "e": "node_filesystem_avail_bytes{mountpoint=\"/var/log/audit\", fstype!=\"\"} / node_filesystem_size_bytes{mountpoint=\"/var/log/audit\", fstype!=\"\"} * 100 < 50",
+     "f": "15m",
+     "n": "NodeAuditLogFilesystemSpaceLow",
+     "rb": "### Meaning\n\nLess than 50 % of the audit log filesystem is free.\n\n{{ $labels.mountpoint }} on {{ $labels.instance }} has {{ printf \"%.1f\" $value }}% free. When it fills, auditd halts the host or takes it to single-user mode, as the CIS benchmark sets it up.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nnode_filesystem_avail_bytes{mountpoint=\"/var/log/audit\", fstype!=\"\"} / node_filesystem_size_bytes{mountpoint=\"/var/log/audit\", fstype!=\"\"} * 100 < 50\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "Less than 50 % of the audit log filesystem is free.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodeauditlogfilesystemspacelow/"
+    },
+    {
+     "d": "{{ $labels.device }} on {{ $labels.instance }} changed its carrier {{ printf \"%.0f\" $value }} times in 15 minutes - check the cable, the switch port or the bond.",
+     "e": "increase(node_network_carrier_changes_total{device!~\"lo|veth.+|docker.*|br-.+|cali.+|virbr.+|tap.+|fwbr.+|fwpr.+|fwln.+\"}[15m]) >= 4",
+     "f": "1m",
+     "n": "NodeNetworkLinkFlapping",
+     "rb": "### Meaning\n\nA network link goes up and down.\n\n{{ $labels.device }} on {{ $labels.instance }} changed its carrier {{ printf \"%.0f\" $value }} times in 15 minutes - check the cable, the switch port or the bond.\n\nIt fires when the expression below holds for 1m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nincrease(node_network_carrier_changes_total{device!~\"lo|veth.+|docker.*|br-.+|cali.+|virbr.+|tap.+|fwbr.+|fwpr.+|fwln.+\"}[15m]) >= 4\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A network link goes up and down.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodenetworklinkflapping/"
+    },
+    {
+     "d": "{{ $labels.instance }} uses {{ printf \"%.1f\" $value }}% of its conntrack table; when it is full, new connections are dropped.",
+     "e": "node_nf_conntrack_entries / node_nf_conntrack_entries_limit * 100 > 85",
+     "f": "5m",
+     "n": "NodeConntrackTableCritical",
+     "rb": "### Meaning\n\nThe connection-tracking table is more than 85 % full.\n\n{{ $labels.instance }} uses {{ printf \"%.1f\" $value }}% of its conntrack table; when it is full, new connections are dropped.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nnode_nf_conntrack_entries / node_nf_conntrack_entries_limit * 100 > 85\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "The connection-tracking table is more than 85 % full.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodeconntracktablecritical/"
+    },
+    {
+     "d": "{{ $labels.instance }} sent node metrics during the past 1d and sends none now: the host or its collector is down, or it cannot reach the metrics store.",
+     "e": "group by (cluster, instance) (max_over_time(node_uname_info[1d]))\nunless on (cluster, instance)\ngroup by (cluster, instance) (node_uname_info)\n",
+     "f": "10m",
+     "n": "NodeStoppedReporting",
+     "rb": "### Meaning\n\nA host stopped sending its metrics.\n\n{{ $labels.instance }} sent node metrics during the past 1d and sends none now: the host or its collector is down, or it cannot reach the metrics store.\n\nIt fires when the expression below holds for 10m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\ngroup by (cluster, instance) (max_over_time(node_uname_info[1d]))\nunless on (cluster, instance)\ngroup by (cluster, instance) (node_uname_info)\n\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A host stopped sending its metrics.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/nodestoppedreporting/"
     }
    ],
    "description": "One Linux host from node_exporter: facts and health tiles, then CPU, memory, disk, network, temperature and pressure rows, plus exporter tabs that appear only where their metrics exist (Proxmox, Docker, kubelet, Batocera, ZFS, NFS, battery, services, updates, logs).",
@@ -46300,6 +46580,66 @@
      "s": "Logical disk {{ $labels.volume }} on {{ $labels.instance }} has less than 5GB free.",
      "sev": "warning",
      "u": "https://cznewt.github.io/observ-viz/runbooks/windowslowdiskspace/"
+    },
+    {
+     "d": "{{ $labels.volume }} on {{ $labels.instance }} has {{ printf \"%.1f\" $value }}% free.",
+     "e": "windows_logical_disk_free_bytes{volume!~\"HarddiskVolume.+\"} / windows_logical_disk_size_bytes{volume!~\"HarddiskVolume.+\"} * 100 < 10",
+     "f": "15m",
+     "n": "WindowsDiskAlmostFull",
+     "rb": "### Meaning\n\nA Windows volume has less than 10 % free.\n\n{{ $labels.volume }} on {{ $labels.instance }} has {{ printf \"%.1f\" $value }}% free.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nwindows_logical_disk_free_bytes{volume!~\"HarddiskVolume.+\"} / windows_logical_disk_size_bytes{volume!~\"HarddiskVolume.+\"} * 100 < 10\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Windows volume has less than 10 % free.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/windowsdiskalmostfull/"
+    },
+    {
+     "d": "{{ $labels.volume }} on {{ $labels.instance }} has {{ printf \"%.1f\" $value }}% free.",
+     "e": "windows_logical_disk_free_bytes{volume!~\"HarddiskVolume.+\"} / windows_logical_disk_size_bytes{volume!~\"HarddiskVolume.+\"} * 100 < 5",
+     "f": "15m",
+     "n": "WindowsDiskAlmostFull",
+     "rb": "### Meaning\n\nA Windows volume has less than 5 % free.\n\n{{ $labels.volume }} on {{ $labels.instance }} has {{ printf \"%.1f\" $value }}% free.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nwindows_logical_disk_free_bytes{volume!~\"HarddiskVolume.+\"} / windows_logical_disk_size_bytes{volume!~\"HarddiskVolume.+\"} * 100 < 5\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A Windows volume has less than 5 % free.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/windowsdiskalmostfull/"
+    },
+    {
+     "d": "Cluster node {{ $labels.name }}, seen from {{ $labels.instance }}, is down.",
+     "e": "windows_mscluster_node_state == 1",
+     "f": "5m",
+     "n": "WindowsClusterNodeDown",
+     "rb": "### Meaning\n\nA failover cluster node is down.\n\nCluster node {{ $labels.name }}, seen from {{ $labels.instance }}, is down.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nwindows_mscluster_node_state == 1\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A failover cluster node is down.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/windowsclusternodedown/"
+    },
+    {
+     "d": "Cluster resource {{ $labels.name }}, seen from {{ $labels.instance }}, failed.",
+     "e": "windows_mscluster_resource_state == 4",
+     "f": "5m",
+     "n": "WindowsClusterResourceFailed",
+     "rb": "### Meaning\n\nA failover cluster resource failed.\n\nCluster resource {{ $labels.name }}, seen from {{ $labels.instance }}, failed.\n\nIt fires when the expression below holds for 5m.\n\n### Impact\n\nSomething users depend on is already broken or about to be. Treat it as an incident.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nwindows_mscluster_resource_state == 4\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A failover cluster resource failed.",
+     "sev": "critical",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/windowsclusterresourcefailed/"
+    },
+    {
+     "d": "Cluster role {{ $labels.name }}, seen from {{ $labels.instance }}, is in state {{ $value }} (0 online) for 15 minutes.",
+     "e": "windows_mscluster_resourcegroup_state != 0",
+     "f": "15m",
+     "n": "WindowsClusterGroupNotOnline",
+     "rb": "### Meaning\n\nA failover cluster role isn't online.\n\nCluster role {{ $labels.name }}, seen from {{ $labels.instance }}, is in state {{ $value }} (0 online) for 15 minutes.\n\nIt fires when the expression below holds for 15m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nwindows_mscluster_resourcegroup_state != 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "A failover cluster role isn't online.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/windowsclustergroupnotonline/"
+    },
+    {
+     "d": "Application pool {{ $labels.app }} on {{ $labels.instance }} is not running.",
+     "e": "windows_iis_current_application_pool_state{state=\"Running\"} == 0",
+     "f": "10m",
+     "n": "IisAppPoolNotRunning",
+     "rb": "### Meaning\n\nAn IIS application pool isn't running.\n\nApplication pool {{ $labels.app }} on {{ $labels.instance }} is not running.\n\nIt fires when the expression below holds for 10m.\n\n### Impact\n\nNothing is broken yet, and it will be if the trend holds. Look at it this working day.\n\n### Diagnosis\n\nRun the alert expression and look at which series cross the threshold:\n\n```promql\nwindows_iis_current_application_pool_state{state=\"Running\"} == 0\n```\n\nThen open this board with the same selectors: the tab that carries those metrics shows how long the series has been where it is, and the restart and deploy annotations show whether a release or a restart lines up with the change.\n\n### Mitigation\n\n- Confirm the target is the one you think it is: check the labels on the firing series.\n- Compare against the same series on a healthy peer; a single instance out of line is a different problem from every instance moving together.\n- If a deploy or restart lines up with the change, that is the first thing to undo.\n- If the threshold no longer matches how this service behaves, change the rule rather than living with a permanent alert.",
+     "s": "An IIS application pool isn't running.",
+     "sev": "warning",
+     "u": "https://cznewt.github.io/observ-viz/runbooks/iisapppoolnotrunning/"
     },
     {
      "d": "",

@@ -66,6 +66,33 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
       logsSelector: 'instance=~"$instance"',
       // static label filter for the alerting/recording rules (no dashboard vars).
       ruleSelector: '',
+      // filesystem space alerts: % of space still free at which they fire
+      // (FillingUp: warning / critical, with the 24h / 4h prediction;
+      // AlmostOutOfSpace: warning / critical), and a mountpoint regex left out
+      // of all four (e.g. '/storage|/backup'; empty = every mountpoint).
+      fsFillingUpWarningPercent: 40,
+      fsFillingUpCriticalPercent: 20,
+      fsAlmostOutOfSpaceWarningPercent: 5,
+      fsAlmostOutOfSpaceCriticalPercent: 3,
+      fsExcludeMountpoints: '',
+      // memory and swap: % used at which NodeSwapHighUtilization (warning /
+      // critical) and NodeMemoryCriticalUtilization fire
+      swapWarningPercent: 95,
+      swapCriticalPercent: 99,
+      memoryCriticalPercent: 99,
+      // the conntrack table's % used at which NodeConntrackTableCritical fires
+      // (NodeHighNumberConntrackEntriesUsed warns at 75%)
+      conntrackCriticalPercent: 85,
+      // the audit log's own filesystem (CIS-hardened hosts: auditd halts or
+      // goes single-user when it fills): mountpoint and % free to warn / page at
+      auditLogMountpoint: '/var/log/audit',
+      auditLogWarningFreePercent: 55,
+      auditLogCriticalFreePercent: 50,
+      // network interfaces left out of NodeNetworkLinkFlapping: they go up and
+      // down with their containers and guests
+      linkFlapExcludeDevices: 'lo|veth.+|docker.*|br-.+|cali.+|virbr.+|tap.+|fwbr.+|fwpr.+|fwln.+',
+      // NodeStoppedReporting: a host that reported within this window and stopped
+      stoppedReportingWindow: '1d',
       // runbook base; runbook_url = runbookBase + lower(name) -> the official
       // prometheus-operator runbooks (one page per alert).
       runbookBase: 'https://runbooks.prometheus-operator.dev/runbooks/node/',
@@ -73,6 +100,11 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
     local rsBrace = if cfg.ruleSelector != '' then '{' + cfg.ruleSelector + '}' else '';
     local rsComma = if cfg.ruleSelector != '' then ', ' + cfg.ruleSelector else '';
     local runbook(name) = cfg.runbookBase + std.asciiLower(name);
+    // the filesystem space alerts' selector: every real filesystem, less the
+    // excluded mountpoints, plus the rule selector
+    local fsSel = 'fstype!="",mountpoint!=""'
+                  + (if cfg.fsExcludeMountpoints != '' then ',mountpoint!~"' + cfg.fsExcludeMountpoints + '"' else '')
+                  + rsComma;
 
     // default legend carries cluster/instance; per-dimension signals (disk/net/fs/temp)
     // append their device/mountpoint/sensor label.
@@ -421,13 +453,13 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
           'NodeFilesystemSpaceFillingUp',
           |||
             (
-              node_filesystem_avail_bytes{fstype!="",mountpoint!=""%(rs)s} / node_filesystem_size_bytes{fstype!="",mountpoint!=""%(rs)s} * 100 < 40
+              node_filesystem_avail_bytes{%(fs)s} / node_filesystem_size_bytes{%(fs)s} * 100 < %(w)s
             and
-              predict_linear(node_filesystem_avail_bytes{fstype!="",mountpoint!=""%(rs)s}[6h], 24*60*60) < 0
+              predict_linear(node_filesystem_avail_bytes{%(fs)s}[6h], 24*60*60) < 0
             and
-              node_filesystem_readonly{fstype!="",mountpoint!=""%(rs)s} == 0
+              node_filesystem_readonly{%(fs)s} == 0
             )
-          ||| % { rs: rsComma },
+          ||| % { fs: fsSel, w: cfg.fsFillingUpWarningPercent, c: cfg.fsFillingUpCriticalPercent, aw: cfg.fsAlmostOutOfSpaceWarningPercent, ac: cfg.fsAlmostOutOfSpaceCriticalPercent },
           '1h',
           'warning',
           {},
@@ -441,13 +473,13 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
           'NodeFilesystemSpaceFillingUp',
           |||
             (
-              node_filesystem_avail_bytes{fstype!="",mountpoint!=""%(rs)s} / node_filesystem_size_bytes{fstype!="",mountpoint!=""%(rs)s} * 100 < 20
+              node_filesystem_avail_bytes{%(fs)s} / node_filesystem_size_bytes{%(fs)s} * 100 < %(c)s
             and
-              predict_linear(node_filesystem_avail_bytes{fstype!="",mountpoint!=""%(rs)s}[6h], 4*60*60) < 0
+              predict_linear(node_filesystem_avail_bytes{%(fs)s}[6h], 4*60*60) < 0
             and
-              node_filesystem_readonly{fstype!="",mountpoint!=""%(rs)s} == 0
+              node_filesystem_readonly{%(fs)s} == 0
             )
-          ||| % { rs: rsComma },
+          ||| % { fs: fsSel, w: cfg.fsFillingUpWarningPercent, c: cfg.fsFillingUpCriticalPercent, aw: cfg.fsAlmostOutOfSpaceWarningPercent, ac: cfg.fsAlmostOutOfSpaceCriticalPercent },
           '1h',
           'critical',
           {},
@@ -462,16 +494,16 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
           'NodeFilesystemAlmostOutOfSpace',
           |||
             (
-              node_filesystem_avail_bytes{fstype!="",mountpoint!=""%(rs)s} / node_filesystem_size_bytes{fstype!="",mountpoint!=""%(rs)s} * 100 < 5
+              node_filesystem_avail_bytes{%(fs)s} / node_filesystem_size_bytes{%(fs)s} * 100 < %(aw)s
             and
-              node_filesystem_readonly{fstype!="",mountpoint!=""%(rs)s} == 0
+              node_filesystem_readonly{%(fs)s} == 0
             )
-          ||| % { rs: rsComma },
+          ||| % { fs: fsSel, w: cfg.fsFillingUpWarningPercent, c: cfg.fsFillingUpCriticalPercent, aw: cfg.fsAlmostOutOfSpaceWarningPercent, ac: cfg.fsAlmostOutOfSpaceCriticalPercent },
           '30m',
           'warning',
           {},
           {
-            summary: 'Filesystem has less than 5% space left.',
+            summary: 'Filesystem has less than %s%% space left.' % cfg.fsAlmostOutOfSpaceWarningPercent,
             description: 'Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf "%.2f" $value }}% available space left.',
             runbook_url: runbook('NodeFilesystemAlmostOutOfSpace'),
           }
@@ -480,16 +512,16 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
           'NodeFilesystemAlmostOutOfSpace',
           |||
             (
-              node_filesystem_avail_bytes{fstype!="",mountpoint!=""%(rs)s} / node_filesystem_size_bytes{fstype!="",mountpoint!=""%(rs)s} * 100 < 3
+              node_filesystem_avail_bytes{%(fs)s} / node_filesystem_size_bytes{%(fs)s} * 100 < %(ac)s
             and
-              node_filesystem_readonly{fstype!="",mountpoint!=""%(rs)s} == 0
+              node_filesystem_readonly{%(fs)s} == 0
             )
-          ||| % { rs: rsComma },
+          ||| % { fs: fsSel, w: cfg.fsFillingUpWarningPercent, c: cfg.fsFillingUpCriticalPercent, aw: cfg.fsAlmostOutOfSpaceWarningPercent, ac: cfg.fsAlmostOutOfSpaceCriticalPercent },
           '30m',
           'critical',
           {},
           {
-            summary: 'Filesystem has less than 3% space left.',
+            summary: 'Filesystem has less than %s%% space left.' % cfg.fsAlmostOutOfSpaceCriticalPercent,
             description: 'Filesystem on {{ $labels.device }}, mounted on {{ $labels.mountpoint }}, at {{ $labels.instance }} has only {{ printf "%.2f" $value }}% available space left.',
             runbook_url: runbook('NodeFilesystemAlmostOutOfSpace'),
           }
@@ -807,6 +839,129 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
             summary: 'Bonding interface is degraded.',
             description: 'Bonding interface {{ $labels.master }} on {{ $labels.instance }} is in degraded state due to one or more slave failures.',
             runbook_url: runbook('NodeBondingDegraded'),
+          }
+        ),
+        // --- Swap and memory, critical tiers ---
+        // NodeMemoryHighUtilization warns at 90%; these add swap and a critical
+        // tier for RAM. A host without swap (SwapTotal 0) stays quiet.
+        alert.rule.new(
+          'NodeSwapHighUtilization',
+          '(1 - node_memory_SwapFree_bytes%(rb)s / node_memory_SwapTotal_bytes%(rb)s) * 100 > %(t)s and node_memory_SwapTotal_bytes%(rb)s > 0' % { rb: rsBrace, t: cfg.swapWarningPercent },
+          '15m',
+          'warning',
+          {},
+          {
+            summary: 'More than %s %% of swap is used.' % cfg.swapWarningPercent,
+            description: '{{ $labels.instance }} uses {{ printf "%.1f" $value }}% of its swap: memory is short, and swapping slows it down.',
+          }
+        ),
+        alert.rule.new(
+          'NodeSwapHighUtilization',
+          '(1 - node_memory_SwapFree_bytes%(rb)s / node_memory_SwapTotal_bytes%(rb)s) * 100 > %(t)s and node_memory_SwapTotal_bytes%(rb)s > 0' % { rb: rsBrace, t: cfg.swapCriticalPercent },
+          '15m',
+          'critical',
+          {},
+          {
+            summary: 'More than %s %% of swap is used.' % cfg.swapCriticalPercent,
+            description: '{{ $labels.instance }} uses {{ printf "%.1f" $value }}% of its swap: when it is full, the OOM killer stops processes.',
+          }
+        ),
+        alert.rule.new(
+          'NodeMemoryCriticalUtilization',
+          '100 - node_memory_MemAvailable_bytes%(rb)s / node_memory_MemTotal_bytes%(rb)s * 100 > %(t)s' % { rb: rsBrace, t: cfg.memoryCriticalPercent },
+          '15m',
+          'critical',
+          {},
+          {
+            summary: 'More than %s %% of memory is used.' % cfg.memoryCriticalPercent,
+            description: '{{ $labels.instance }} uses {{ printf "%.1f" $value }}% of its memory: the OOM killer stops processes next.',
+          }
+        ),
+        // --- A filesystem that became read-only ---
+        // Writable at some point during the past day and read-only now (the
+        // kernel remounts on I/O errors); read-only-by-design types stay quiet.
+        alert.rule.new(
+          'NodeFilesystemBecameReadOnly',
+          |||
+            node_filesystem_readonly{fstype!~"tmpfs|ramfs|squashfs|iso9660|overlay|nsfs|erofs|autofs", mountpoint!=""%(rs)s} == 1
+            and on (cluster, instance, device, mountpoint)
+            min_over_time(node_filesystem_readonly{fstype!~"tmpfs|ramfs|squashfs|iso9660|overlay|nsfs|erofs|autofs", mountpoint!=""%(rs)s}[1d] offset 5m) == 0
+          ||| % { rs: rsComma },
+          '5m',
+          'critical',
+          {},
+          {
+            summary: 'A filesystem became read-only.',
+            description: '{{ $labels.mountpoint }} ({{ $labels.device }}) on {{ $labels.instance }} was writable and is read-only now - usually the kernel remounted it after I/O errors.',
+          }
+        ),
+        // --- The audit log's own filesystem ---
+        // CIS-hardened hosts keep every audit log and halt or go single-user when
+        // its filesystem fills, hence the early thresholds. Only hosts with the
+        // mountpoint as a filesystem of its own have the series.
+        alert.rule.new(
+          'NodeAuditLogFilesystemSpaceLow',
+          'node_filesystem_avail_bytes{mountpoint="%(m)s", fstype!=""%(rs)s} / node_filesystem_size_bytes{mountpoint="%(m)s", fstype!=""%(rs)s} * 100 < %(t)s' % { m: cfg.auditLogMountpoint, rs: rsComma, t: cfg.auditLogWarningFreePercent },
+          '15m',
+          'warning',
+          {},
+          {
+            summary: 'Less than %s %% of the audit log filesystem is free.' % cfg.auditLogWarningFreePercent,
+            description: '{{ $labels.mountpoint }} on {{ $labels.instance }} has {{ printf "%.1f" $value }}% free. When it fills, auditd halts the host or takes it to single-user mode, as the CIS benchmark sets it up.',
+          }
+        ),
+        alert.rule.new(
+          'NodeAuditLogFilesystemSpaceLow',
+          'node_filesystem_avail_bytes{mountpoint="%(m)s", fstype!=""%(rs)s} / node_filesystem_size_bytes{mountpoint="%(m)s", fstype!=""%(rs)s} * 100 < %(t)s' % { m: cfg.auditLogMountpoint, rs: rsComma, t: cfg.auditLogCriticalFreePercent },
+          '15m',
+          'critical',
+          {},
+          {
+            summary: 'Less than %s %% of the audit log filesystem is free.' % cfg.auditLogCriticalFreePercent,
+            description: '{{ $labels.mountpoint }} on {{ $labels.instance }} has {{ printf "%.1f" $value }}% free. When it fills, auditd halts the host or takes it to single-user mode, as the CIS benchmark sets it up.',
+          }
+        ),
+        // --- Link flapping: two flaps (four carrier changes) in 15 minutes ---
+        alert.rule.new(
+          'NodeNetworkLinkFlapping',
+          'increase(node_network_carrier_changes_total{device!~"%(d)s"%(rs)s}[15m]) >= 4' % { d: cfg.linkFlapExcludeDevices, rs: rsComma },
+          '1m',
+          'warning',
+          {},
+          {
+            summary: 'A network link goes up and down.',
+            description: '{{ $labels.device }} on {{ $labels.instance }} changed its carrier {{ printf "%.0f" $value }} times in 15 minutes - check the cable, the switch port or the bond.',
+          }
+        ),
+        // --- Conntrack, critical tier ---
+        alert.rule.new(
+          'NodeConntrackTableCritical',
+          'node_nf_conntrack_entries%(rb)s / node_nf_conntrack_entries_limit%(rb)s * 100 > %(t)s' % { rb: rsBrace, t: cfg.conntrackCriticalPercent },
+          '5m',
+          'critical',
+          {},
+          {
+            summary: 'The connection-tracking table is more than %s %% full.' % cfg.conntrackCriticalPercent,
+            description: '{{ $labels.instance }} uses {{ printf "%.1f" $value }}% of its conntrack table; when it is full, new connections are dropped.',
+          }
+        ),
+        // --- A host that stopped reporting ---
+        // It sent node metrics during the window and sends none now, e.g. its
+        // collector pushes no more (a pushing Alloy keeps no `up` here to go 0).
+        // It fires until the window passes; silence it when a host is retired.
+        alert.rule.new(
+          'NodeStoppedReporting',
+          |||
+            group by (cluster, instance) (max_over_time(node_uname_info%(rb)s[%(w)s]))
+            unless on (cluster, instance)
+            group by (cluster, instance) (node_uname_info%(rb)s)
+          ||| % { rb: rsBrace, w: cfg.stoppedReportingWindow },
+          '10m',
+          'critical',
+          {},
+          {
+            summary: 'A host stopped sending its metrics.',
+            description: '{{ $labels.instance }} sent node metrics during the past ' + cfg.stoppedReportingWindow + ' and sends none now: the host or its collector is down, or it cannot reach the metrics store.',
           }
         ),
       ]),

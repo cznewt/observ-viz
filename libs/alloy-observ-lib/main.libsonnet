@@ -130,6 +130,20 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           {},
           { summary: 'Alloy controller evaluation queue on {{ $labels.instance }} is not draining.' }
         ),
+        // AlloyNoRunningComponents fires only when nothing runs; one broken
+        // component (a blackbox module that doesn't load, an exporter that can't
+        // reach its service) shows only as unhealthy.
+        alert.rule.new(
+          'AlloyComponentUnhealthy',
+          'alloy_component_controller_running_components{health_type="unhealthy"' + rsComma + '} > 0',
+          '15m',
+          'warning',
+          {},
+          {
+            summary: 'An Alloy component is unhealthy, so its part of the config isn\'t working.',
+            description: '{{ $value }} component(s) of Alloy on {{ $labels.instance }} are unhealthy - its UI or `alloy_component_evaluation_*` shows which, and why.',
+          }
+        ),
       ]),
     ], [
       // recording rule group

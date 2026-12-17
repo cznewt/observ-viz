@@ -1,0 +1,123 @@
+# promtool tests of the pack's alerts, run by tests/test_lib_alerts.py: it renders the
+# pack's rules, keeps only each alert's summary, and runs promtool test rules on them.
+# Ported from the tested proposals in which they were specified (alerts behind Grafana
+# Alloy's exporters); series are labelled the way Alloy's integrations label them.
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: mysql connections
+    interval: 1m
+    input_series:
+      - series: 'mysql_global_status_threads_connected{cluster="c1", instance="db1", job="mysql"}'
+        values: '850x30'
+      - series: 'mysql_global_variables_max_connections{cluster="c1", instance="db1", job="mysql"}'
+        values: '1000x30'
+      - series: 'mysql_global_status_threads_connected{cluster="c1", instance="db2", job="mysql"}'
+        values: '950x30'
+      - series: 'mysql_global_variables_max_connections{cluster="c1", instance="db2", job="mysql"}'
+        values: '1000x30'
+      - series: 'mysql_global_status_threads_connected{cluster="c1", instance="db3", job="mysql"}'
+        values: '100x30'
+      - series: 'mysql_global_variables_max_connections{cluster="c1", instance="db3", job="mysql"}'
+        values: '1000x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: MysqlConnectionsNearLimit
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: db1, job: mysql }
+            exp_annotations: { summary: "MySQL uses more than 80 % of max_connections." }
+          - exp_labels: { severity: warning, cluster: c1, instance: db2, job: mysql }
+            exp_annotations: { summary: "MySQL uses more than 80 % of max_connections." }
+          - exp_labels: { severity: critical, cluster: c1, instance: db2, job: mysql }
+            exp_annotations: { summary: "MySQL uses more than 90 % of max_connections." }
+
+  - name: mysql replication
+    interval: 1m
+    input_series:
+      # db1 (MariaDB, slave_*): the IO thread stopped, 400 s behind
+      - series: 'mysql_slave_status_slave_io_running{cluster="c1", instance="db1", job="mysql", master_host="db0", master_uuid="u0"}'
+        values: '0x30'
+      - series: 'mysql_slave_status_slave_sql_running{cluster="c1", instance="db1", job="mysql", master_host="db0", master_uuid="u0"}'
+        values: '1x30'
+      - series: 'mysql_slave_status_seconds_behind_master{cluster="c1", instance="db1", job="mysql", master_host="db0", master_uuid="u0"}'
+        values: '400x30'
+      # db2 (MySQL 8.4, replica_*): the SQL thread stopped, 1000 s behind
+      - series: 'mysql_slave_status_replica_io_running{cluster="c1", instance="db2", job="mysql", source_host="db0", source_uuid="u0"}'
+        values: '1x30'
+      - series: 'mysql_slave_status_replica_sql_running{cluster="c1", instance="db2", job="mysql", source_host="db0", source_uuid="u0"}'
+        values: '0x30'
+      - series: 'mysql_slave_status_seconds_behind_source{cluster="c1", instance="db2", job="mysql", source_host="db0", source_uuid="u0"}'
+        values: '1000x30'
+      # db3: healthy
+      - series: 'mysql_slave_status_slave_io_running{cluster="c1", instance="db3", job="mysql", master_host="db0", master_uuid="u0"}'
+        values: '1x30'
+      - series: 'mysql_slave_status_slave_sql_running{cluster="c1", instance="db3", job="mysql", master_host="db0", master_uuid="u0"}'
+        values: '1x30'
+      - series: 'mysql_slave_status_seconds_behind_master{cluster="c1", instance="db3", job="mysql", master_host="db0", master_uuid="u0"}'
+        values: '10x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: MysqlReplicationNotRunning
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: c1, instance: db1, job: mysql, master_host: db0, master_uuid: u0 }
+            exp_annotations: { summary: "A MySQL replica's IO or SQL thread isn't running." }
+          - exp_labels: { severity: critical, cluster: c1, instance: db2, job: mysql, source_host: db0, source_uuid: u0 }
+            exp_annotations: { summary: "A MySQL replica's IO or SQL thread isn't running." }
+      - eval_time: 30m
+        alertname: MysqlReplicationLag
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: db1, job: mysql, master_host: db0, master_uuid: u0 }
+            exp_annotations: { summary: "A MySQL replica is more than 5 minutes behind." }
+          - exp_labels: { severity: warning, cluster: c1, instance: db2, job: mysql, source_host: db0, source_uuid: u0 }
+            exp_annotations: { summary: "A MySQL replica is more than 5 minutes behind." }
+          - exp_labels: { severity: critical, cluster: c1, instance: db2, job: mysql, source_host: db0, source_uuid: u0 }
+            exp_annotations: { summary: "A MySQL replica is more than 15 minutes behind." }
+
+  - name: galera
+    interval: 1m
+    input_series:
+      # g1 drops out of the Primary component at 60 min; g2 stays healthy; the cluster shrinks from 3 to 2
+      - series: 'mysql_global_status_wsrep_cluster_status{cluster="c1", instance="g1", job="mysql"}'
+        values: '1x59 0x60'
+      - series: 'mysql_global_status_wsrep_ready{cluster="c1", instance="g1", job="mysql"}'
+        values: '1x59 0x60'
+      - series: 'mysql_global_status_wsrep_local_state{cluster="c1", instance="g1", job="mysql"}'
+        values: '4x59 2x60'
+      - series: 'mysql_global_status_wsrep_cluster_size{cluster="c1", instance="g1", job="mysql"}'
+        values: '3x59 1x60'
+      - series: 'mysql_global_status_wsrep_cluster_status{cluster="c1", instance="g2", job="mysql"}'
+        values: '1x119'
+      - series: 'mysql_global_status_wsrep_ready{cluster="c1", instance="g2", job="mysql"}'
+        values: '1x119'
+      - series: 'mysql_global_status_wsrep_local_state{cluster="c1", instance="g2", job="mysql"}'
+        values: '4x119'
+      - series: 'mysql_global_status_wsrep_cluster_size{cluster="c1", instance="g2", job="mysql"}'
+        values: '3x59 2x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: MysqlGaleraNotPrimary
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: MysqlGaleraNotPrimary
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: c1, instance: g1, job: mysql }
+            exp_annotations: { summary: "A Galera node isn't part of the Primary component." }
+      - eval_time: 2h
+        alertname: MysqlGaleraNotReady
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: c1, instance: g1, job: mysql }
+            exp_annotations: { summary: "A Galera node doesn't accept queries." }
+      - eval_time: 2h
+        alertname: MysqlGaleraNotSynced
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: g1, job: mysql }
+            exp_annotations: { summary: "A Galera node isn't Synced." }
+      - eval_time: 2h
+        alertname: MysqlGaleraClusterShrank
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: g1, job: mysql }
+            exp_annotations: { summary: "The Galera cluster has fewer nodes than during the past day." }
+          - exp_labels: { severity: warning, cluster: c1, instance: g2, job: mysql }
+            exp_annotations: { summary: "The Galera cluster has fewer nodes than during the past day." }

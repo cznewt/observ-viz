@@ -16,8 +16,8 @@ jobs:
           python-version: '3.12'
       - name: install
         run: pip install --quiet jsonnet jsonschema pyyaml
-      # promtool for the Ceph and CloudStack alert tests (tests/test_ceph_alerts.py,
-      # tests/test_cloudstack_alerts.py), checked against Prometheus's sha256sums.txt
+      # promtool for the alert tests (tests/test_ceph_alerts.py,
+      # tests/test_cloudstack_alerts.py, tests/test_lib_alerts.py), checked against Prometheus's sha256sums.txt
       - name: install promtool 3.5.0
         run: |
           curl -fsSL -o /tmp/prometheus.tar.gz https://github.com/prometheus/prometheus/releases/download/v3.5.0/prometheus-3.5.0.linux-amd64.tar.gz
@@ -42,5 +42,7 @@ jobs:
         run: REQUIRE_PROMTOOL=1 python3 tests/test_ceph_alerts.py
       - name: CloudStack's alerts and their promtool tests
         run: REQUIRE_PROMTOOL=1 python3 tests/test_cloudstack_alerts.py
+      - name: the host, database and collector packs' alerts and their promtool tests
+        run: REQUIRE_PROMTOOL=1 python3 tests/test_lib_alerts.py
       - name: generator parity + schema cross-check
         run: PYTHONPATH=generator python3 -m observ_viz_gen --check

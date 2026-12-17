@@ -30,6 +30,11 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       varMetric: 'cadvisor_version_info',
       // static label filter for the alerting/recording rules (no dashboard vars).
       ruleSelector: '',
+      // true when cAdvisor runs inside Grafana Alloy (prometheus.exporter.cadvisor):
+      // `up` then belongs to Alloy's own endpoint and stays 1 with cAdvisor
+      // broken, so CadvisorDown is left out (Alloy's AlloyComponentUnhealthy,
+      // collector.alloy, covers it).
+      alloyEmbedded: false,
       docTabs: true,  // add Signals + Runbooks reference tabs (built from this pack)
     } + config;
     local rsBrace = if cfg.ruleSelector != '' then '{' + cfg.ruleSelector + '}' else '';
@@ -88,7 +93,7 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       // alerting rule group - Docker-host containers only: the kubelet's cAdvisor
       // series carry a `name` too, so without `pod=""` these also fired for every
       // Kubernetes container, doubling the cadvisor pack's Container* alerts.
-      alert.rule.group('docker', [
+      alert.rule.group('docker', (if cfg.alloyEmbedded then [] else [
         alert.rule.new(
           'CadvisorDown',
           (import 'libs/common-lib/alert/rule.libsonnet').targetDown('cadvisor_version_info', cfg.ruleSelector),
@@ -97,6 +102,7 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           {},
           { summary: 'cAdvisor on {{ $labels.instance }} is down.' }
         ),
+      ]) + [
         alert.rule.new(
           'DockerContainerHighCpu',
           'sum by (instance, name) (rate(container_cpu_usage_seconds_total{name!="", pod=""' + rsComma + '}[5m])) > 0.9',

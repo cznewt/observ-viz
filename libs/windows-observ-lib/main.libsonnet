@@ -78,6 +78,12 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
       // nonsense (negatives / disconnected-sensor garbage / impossible highs).
       tempMinC: 0,
       tempMaxC: 150,
+      // WindowsDiskAlmostFull: % of a volume still free (warning / critical);
+      // WindowsLowDiskSpace keeps its fixed 5 GB. Volumes without a drive
+      // letter (HarddiskVolumeN: recovery, EFI) are left out.
+      diskFreeWarningPercent: 10,
+      diskFreeCriticalPercent: 5,
+      diskExcludeVolumes: 'HarddiskVolume.+',
       docTabs: true,  // add Signals + Runbooks reference tabs (built from this pack)
     } + config;
     local rsBrace = if cfg.ruleSelector != '' then '{' + cfg.ruleSelector + '}' else '';
@@ -364,6 +370,59 @@ local syncthingLib = import 'libs/syncthing-observ-lib/main.libsonnet';
           'warning',
           {},
           { summary: 'Logical disk {{ $labels.volume }} on {{ $labels.instance }} has less than 5GB free.' }
+        ),
+        // the same, as a share of the volume: 5 GB is a lot on a 40 GB system
+        // disk and nothing on a 10 TB data volume
+        alert.rule.new(
+          'WindowsDiskAlmostFull',
+          'windows_logical_disk_free_bytes{volume!~"%(v)s"%(rs)s} / windows_logical_disk_size_bytes{volume!~"%(v)s"%(rs)s} * 100 < %(t)s' % { v: cfg.diskExcludeVolumes, rs: rsComma, t: cfg.diskFreeWarningPercent },
+          '15m',
+          'warning',
+          {},
+          { summary: 'A Windows volume has less than %s %% free.' % cfg.diskFreeWarningPercent, description: '{{ $labels.volume }} on {{ $labels.instance }} has {{ printf "%.1f" $value }}% free.' }
+        ),
+        alert.rule.new(
+          'WindowsDiskAlmostFull',
+          'windows_logical_disk_free_bytes{volume!~"%(v)s"%(rs)s} / windows_logical_disk_size_bytes{volume!~"%(v)s"%(rs)s} * 100 < %(t)s' % { v: cfg.diskExcludeVolumes, rs: rsComma, t: cfg.diskFreeCriticalPercent },
+          '15m',
+          'critical',
+          {},
+          { summary: 'A Windows volume has less than %s %% free.' % cfg.diskFreeCriticalPercent, description: '{{ $labels.volume }} on {{ $labels.instance }} has {{ printf "%.1f" $value }}% free.' }
+        ),
+        // failover cluster (collector `mscluster`, not on by default): node
+        // state 1 Down, resource state 4 Failed, group state 0 Online
+        alert.rule.new(
+          'WindowsClusterNodeDown',
+          'windows_mscluster_node_state' + rsBrace + ' == 1',
+          '5m',
+          'critical',
+          {},
+          { summary: 'A failover cluster node is down.', description: 'Cluster node {{ $labels.name }}, seen from {{ $labels.instance }}, is down.' }
+        ),
+        alert.rule.new(
+          'WindowsClusterResourceFailed',
+          'windows_mscluster_resource_state' + rsBrace + ' == 4',
+          '5m',
+          'critical',
+          {},
+          { summary: 'A failover cluster resource failed.', description: 'Cluster resource {{ $labels.name }}, seen from {{ $labels.instance }}, failed.' }
+        ),
+        alert.rule.new(
+          'WindowsClusterGroupNotOnline',
+          'windows_mscluster_resourcegroup_state' + rsBrace + ' != 0',
+          '15m',
+          'warning',
+          {},
+          { summary: 'A failover cluster role isn\'t online.', description: 'Cluster role {{ $labels.name }}, seen from {{ $labels.instance }}, is in state {{ $value }} (0 online) for 15 minutes.' }
+        ),
+        // IIS (collector `iis`): one series per state, 1 for the current one
+        alert.rule.new(
+          'IisAppPoolNotRunning',
+          'windows_iis_current_application_pool_state{state="Running"' + rsComma + '} == 0',
+          '10m',
+          'warning',
+          {},
+          { summary: 'An IIS application pool isn\'t running.', description: 'Application pool {{ $labels.app }} on {{ $labels.instance }} is not running.' }
         ),
         // Temperature (any source) — warning + critical tiers on the per-host max
         // sensor reading, nonsense-filtered. Dormant until a source emits.

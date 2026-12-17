@@ -1,0 +1,57 @@
+# promtool tests of the pack's alerts, run by tests/test_lib_alerts.py: it renders the
+# pack's rules, keeps only each alert's summary, and runs promtool test rules on them.
+# Ported from the tested proposals in which they were specified (alerts behind Grafana
+# Alloy's exporters); series are labelled the way Alloy's integrations label them.
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: elasticsearch
+    interval: 1m
+    input_series:
+      - series: 'elasticsearch_cluster_health_up{cluster="c1", instance="es1", job="elasticsearch"}'
+        values: '0x60'
+      - series: 'elasticsearch_cluster_health_up{cluster="c1", instance="es2", job="elasticsearch"}'
+        values: '1x1700'
+      - series: 'elasticsearch_snapshot_stats_latest_snapshot_timestamp_seconds{cluster="c1", instance="es2", job="elasticsearch", repository="nightly"}'
+        values: '3600x1700'
+      - series: 'elasticsearch_snapshot_stats_latest_snapshot_timestamp_seconds{cluster="c1", instance="es2", job="elasticsearch", repository="hourly"}'
+        values: '0+60x1700'
+      - series: 'elasticsearch_cluster_health_unassigned_shards{cluster="c1", instance="es2", job="elasticsearch"}'
+        values: '0x9 3x60'
+      - series: 'elasticsearch_cluster_health_unassigned_shards{cluster="c1", instance="es3", job="elasticsearch"}'
+        values: '0x70'
+      # es4: a standalone exporter whose own target goes down at 20 min, after it had
+      # exposed cluster health; es2's target stays up
+      - series: 'up{cluster="c1", instance="es4", job="elasticsearch"}'
+        values: '1x19 0x50'
+      - series: 'elasticsearch_cluster_health_number_of_nodes{cluster="c1", instance="es4", job="elasticsearch"}'
+        values: '3x19'
+      - series: 'up{cluster="c1", instance="es2", job="elasticsearch"}'
+        values: '1x70'
+      - series: 'elasticsearch_cluster_health_number_of_nodes{cluster="c1", instance="es2", job="elasticsearch"}'
+        values: '3x70'
+    alert_rule_test:
+      # behind Alloy only the health query tells (es1); a standalone exporter's own
+      # target down (es4) still fires too
+      - eval_time: 1h
+        alertname: ElasticsearchDown
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: c1, instance: es1, job: elasticsearch }
+            exp_annotations: { summary: "Elasticsearch or its exporter is down." }
+          - exp_labels: { severity: critical, cluster: c1, instance: es4, job: elasticsearch }
+            exp_annotations: { summary: "Elasticsearch or its exporter is down." }
+      - eval_time: 28h
+        alertname: ElasticsearchSnapshotTooOld
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: es2, job: elasticsearch, repository: nightly }
+            exp_annotations: { summary: "The newest successful Elasticsearch snapshot is older than 26 hours." }
+      - eval_time: 30m
+        alertname: ElasticsearchUnassignedShards
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: ElasticsearchUnassignedShards
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: es2, job: elasticsearch }
+            exp_annotations: { summary: "Elasticsearch has shards that aren't assigned to a node." }

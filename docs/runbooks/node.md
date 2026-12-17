@@ -27,3 +27,18 @@ runbooks — <https://runbooks.prometheus-operator.dev/runbooks/node/>.
 | `NodeSystemdServiceFailed` | warning | Systemd service has entered failed state. | [runbook](https://runbooks.prometheus-operator.dev/runbooks/node/nodesystemdservicefailed) |
 | `NodeSystemdServiceCrashlooping` | warning | Systemd service keeps restaring, possibly crash looping. | [runbook](https://runbooks.prometheus-operator.dev/runbooks/node/nodesystemdservicecrashlooping) |
 | `NodeBondingDegraded` | warning | Bonding interface is degraded. | [runbook](https://runbooks.prometheus-operator.dev/runbooks/node/nodebondingdegraded) |
+
+The alerts below are observ-viz's own, with no prometheus-operator runbook, so they carry
+no `runbook_url`: their description says what to look at, and the board's Runbooks tab
+generates a page from the rule. Their thresholds are parameters ([packs](../packs.md#alerts-behind-grafana-alloy)).
+
+| Alert | Severity | Summary |
+|-------|----------|---------|
+| `NodeHardwareTemperatureHigh`, `NodeHardwareTemperatureCritical` | warning / critical | A hardware sensor runs close to / is at its critical temperature. |
+| `NodeSwapHighUtilization` | warning/critical | More than 95 % / 99 % of swap is used. |
+| `NodeMemoryCriticalUtilization` | critical | More than 99 % of memory is used. |
+| `NodeFilesystemBecameReadOnly` | critical | A filesystem became read-only. |
+| `NodeAuditLogFilesystemSpaceLow` | warning/critical | Less than 55 % / 50 % of the audit log filesystem is free. |
+| `NodeNetworkLinkFlapping` | warning | A network link goes up and down. |
+| `NodeConntrackTableCritical` | critical | The connection-tracking table is more than 85 % full. |
+| `NodeStoppedReporting` | critical | A host stopped sending its metrics. |

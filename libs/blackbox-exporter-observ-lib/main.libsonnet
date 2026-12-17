@@ -47,6 +47,11 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       certExpiryDaysWarning: 14,
       certExpiryDaysCritical: 7,
       httpFailureStatus: 400,
+      // true when the probes run in Grafana Alloy's prometheus.exporter.blackbox:
+      // it has no config-reload metric (a module that doesn't load makes the
+      // component unhealthy instead: collector.alloy's AlloyComponentUnhealthy),
+      // so BlackboxConfigReloadFailed is left out.
+      alloyEmbedded: false,
       docTabs: true,
       tabbed: true,
       // Overview instances table: one row per target / module
@@ -319,6 +324,7 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
             description: 'The HTTP probe ({{ $labels.job }}) got status {{ $value }}, which the module does not accept.',
           }
         ),
+      ] + (if cfg.alloyEmbedded then [] else [
         alert.rule.new(
           'BlackboxConfigReloadFailed',
           'blackbox_exporter_config_last_reload_successful' + rsBrace + ' == 0',
@@ -330,7 +336,7 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
             description: 'The last module config reload failed; the exporter keeps probing with the previous modules, so new or changed modules are not in effect.',
           }
         ),
-      ]),
+      ])),
     ], [
       alert.rule.group('blackbox-exporter.rules', [
         alert.rule.record('instance:probe_success:avg_over_time1h', 'avg_over_time(probe_success' + rsBrace + '[1h])'),
