@@ -1,0 +1,28 @@
+# promtool tests of the pack's alerts, run by tests/test_lib_alerts.py: it renders the
+# pack's rules, keeps only each alert's summary, and runs promtool test rules on them.
+# Ported from the tested proposals in which they were specified (alerts behind Grafana
+# Alloy's exporters); series are labelled the way Alloy's integrations label them.
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: an unhealthy component
+    interval: 1m
+    input_series:
+      # h1: a component turns unhealthy at 11 min, e.g. a blackbox module that doesn't load
+      - series: 'alloy_component_controller_running_components{cluster="c1", instance="h1", job="integrations/alloy", controller_path="/", health_type="unhealthy"}'
+        values: '0x10 1x30'
+      - series: 'alloy_component_controller_running_components{cluster="c1", instance="h1", job="integrations/alloy", controller_path="/", health_type="healthy"}'
+        values: '13x40'
+      - series: 'alloy_component_controller_running_components{cluster="c1", instance="h2", job="integrations/alloy", controller_path="/", health_type="unhealthy"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AlloyComponentUnhealthy
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: AlloyComponentUnhealthy
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: h1, job: integrations/alloy, controller_path: /, health_type: unhealthy }
+            exp_annotations: { summary: "An Alloy component is unhealthy, so its part of the config isn't working." }

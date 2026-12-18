@@ -1,0 +1,162 @@
+# promtool tests of the pack's alerts, run by tests/test_lib_alerts.py: it renders the
+# pack's rules, keeps only each alert's summary, and runs promtool test rules on them.
+# Ported from the tested proposals in which they were specified (alerts behind Grafana
+# Alloy's exporters); series are labelled the way Alloy's integrations label them.
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: swap and memory
+    interval: 1m
+    input_series:
+      # h1 97 % of swap, h2 99.5 %, h3 has no swap, h4 10 %
+      - series: 'node_memory_SwapTotal_bytes{cluster="c1", instance="h1", job="integrations/node_exporter"}'
+        values: '1000x60'
+      - series: 'node_memory_SwapFree_bytes{cluster="c1", instance="h1", job="integrations/node_exporter"}'
+        values: '30x60'
+      - series: 'node_memory_SwapTotal_bytes{cluster="c1", instance="h2", job="integrations/node_exporter"}'
+        values: '1000x60'
+      - series: 'node_memory_SwapFree_bytes{cluster="c1", instance="h2", job="integrations/node_exporter"}'
+        values: '5x60'
+      - series: 'node_memory_SwapTotal_bytes{cluster="c1", instance="h3", job="integrations/node_exporter"}'
+        values: '0x60'
+      - series: 'node_memory_SwapFree_bytes{cluster="c1", instance="h3", job="integrations/node_exporter"}'
+        values: '0x60'
+      - series: 'node_memory_SwapTotal_bytes{cluster="c1", instance="h4", job="integrations/node_exporter"}'
+        values: '1000x60'
+      - series: 'node_memory_SwapFree_bytes{cluster="c1", instance="h4", job="integrations/node_exporter"}'
+        values: '900x60'
+      # h1 99.5 % of RAM, h2 50 %
+      - series: 'node_memory_MemTotal_bytes{cluster="c1", instance="h1", job="integrations/node_exporter"}'
+        values: '1000x60'
+      - series: 'node_memory_MemAvailable_bytes{cluster="c1", instance="h1", job="integrations/node_exporter"}'
+        values: '5x60'
+      - series: 'node_memory_MemTotal_bytes{cluster="c1", instance="h2", job="integrations/node_exporter"}'
+        values: '1000x60'
+      - series: 'node_memory_MemAvailable_bytes{cluster="c1", instance="h2", job="integrations/node_exporter"}'
+        values: '500x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: NodeSwapHighUtilization
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: NodeSwapHighUtilization
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: h1, job: integrations/node_exporter }
+            exp_annotations: { summary: "More than 95 % of swap is used." }
+          - exp_labels: { severity: warning, cluster: c1, instance: h2, job: integrations/node_exporter }
+            exp_annotations: { summary: "More than 95 % of swap is used." }
+          - exp_labels: { severity: critical, cluster: c1, instance: h2, job: integrations/node_exporter }
+            exp_annotations: { summary: "More than 99 % of swap is used." }
+      - eval_time: 30m
+        alertname: NodeMemoryCriticalUtilization
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: c1, instance: h1, job: integrations/node_exporter }
+            exp_annotations: { summary: "More than 99 % of memory is used." }
+
+  - name: read-only filesystems
+    interval: 1m
+    input_series:
+      # /data becomes read-only after an hour; /boot/efi has always been; /run is tmpfs
+      - series: 'node_filesystem_readonly{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/sdb1", fstype="ext4", mountpoint="/data"}'
+        values: '0x59 1x60'
+      - series: 'node_filesystem_readonly{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/sda1", fstype="vfat", mountpoint="/boot/efi"}'
+        values: '1x120'
+      - series: 'node_filesystem_readonly{cluster="c1", instance="h1", job="integrations/node_exporter", device="tmpfs", fstype="tmpfs", mountpoint="/run"}'
+        values: '0x59 1x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: NodeFilesystemBecameReadOnly
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: NodeFilesystemBecameReadOnly
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: c1, instance: h1, job: integrations/node_exporter, device: /dev/sdb1, fstype: ext4, mountpoint: /data }
+            exp_annotations: { summary: "A filesystem became read-only." }
+
+  - name: link flapping
+    interval: 1m
+    input_series:
+      - series: 'node_network_carrier_changes_total{cluster="c1", instance="h1", job="integrations/node_exporter", device="eno1"}'
+        values: '0+1x30'
+      - series: 'node_network_carrier_changes_total{cluster="c1", instance="h1", job="integrations/node_exporter", device="eno2"}'
+        values: '2x30'
+      - series: 'node_network_carrier_changes_total{cluster="c1", instance="h1", job="integrations/node_exporter", device="tap100i0"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: NodeNetworkLinkFlapping
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: h1, job: integrations/node_exporter, device: eno1 }
+            exp_annotations: { summary: "A network link goes up and down." }
+
+  - name: conntrack
+    interval: 1m
+    input_series:
+      - series: 'node_nf_conntrack_entries{cluster="c1", instance="h1", job="integrations/node_exporter"}'
+        values: '900x30'
+      - series: 'node_nf_conntrack_entries_limit{cluster="c1", instance="h1", job="integrations/node_exporter"}'
+        values: '1000x30'
+      - series: 'node_nf_conntrack_entries{cluster="c1", instance="h2", job="integrations/node_exporter"}'
+        values: '800x30'
+      - series: 'node_nf_conntrack_entries_limit{cluster="c1", instance="h2", job="integrations/node_exporter"}'
+        values: '1000x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: NodeConntrackTableCritical
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: c1, instance: h1, job: integrations/node_exporter }
+            exp_annotations: { summary: "The connection-tracking table is more than 85 % full." }
+
+  - name: a host that stops reporting
+    interval: 1m
+    input_series:
+      # h1's Alloy stops pushing at 60 min: its series go stale; h2 keeps going
+      - series: 'node_uname_info{cluster="c1", instance="h1", job="integrations/node_exporter", nodename="h1"}'
+        values: '1x60'
+      - series: 'node_uname_info{cluster="c1", instance="h2", job="integrations/node_exporter", nodename="h2"}'
+        values: '1x180'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: NodeStoppedReporting
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: NodeStoppedReporting
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: c1, instance: h1 }
+            exp_annotations: { summary: "A host stopped sending its metrics." }
+
+  - name: audit log filesystem
+    interval: 1m
+    input_series:
+      # h1 54 % free, h2 49 %, h3 60 %; h1's /var is nearly full but isn't the audit log's
+      - series: 'node_filesystem_size_bytes{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/mapper/vg-audit", fstype="xfs", mountpoint="/var/log/audit"}'
+        values: '1000x30'
+      - series: 'node_filesystem_avail_bytes{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/mapper/vg-audit", fstype="xfs", mountpoint="/var/log/audit"}'
+        values: '540x30'
+      - series: 'node_filesystem_size_bytes{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/mapper/vg-var", fstype="xfs", mountpoint="/var"}'
+        values: '1000x30'
+      - series: 'node_filesystem_avail_bytes{cluster="c1", instance="h1", job="integrations/node_exporter", device="/dev/mapper/vg-var", fstype="xfs", mountpoint="/var"}'
+        values: '10x30'
+      - series: 'node_filesystem_size_bytes{cluster="c1", instance="h2", job="integrations/node_exporter", device="/dev/mapper/vg-audit", fstype="xfs", mountpoint="/var/log/audit"}'
+        values: '1000x30'
+      - series: 'node_filesystem_avail_bytes{cluster="c1", instance="h2", job="integrations/node_exporter", device="/dev/mapper/vg-audit", fstype="xfs", mountpoint="/var/log/audit"}'
+        values: '490x30'
+      - series: 'node_filesystem_size_bytes{cluster="c1", instance="h3", job="integrations/node_exporter", device="/dev/mapper/vg-audit", fstype="xfs", mountpoint="/var/log/audit"}'
+        values: '1000x30'
+      - series: 'node_filesystem_avail_bytes{cluster="c1", instance="h3", job="integrations/node_exporter", device="/dev/mapper/vg-audit", fstype="xfs", mountpoint="/var/log/audit"}'
+        values: '600x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: NodeAuditLogFilesystemSpaceLow
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: NodeAuditLogFilesystemSpaceLow
+        exp_alerts:
+          - exp_labels: { severity: warning, cluster: c1, instance: h1, job: integrations/node_exporter, device: /dev/mapper/vg-audit, fstype: xfs, mountpoint: /var/log/audit }
+            exp_annotations: { summary: "Less than 55 % of the audit log filesystem is free." }
+          - exp_labels: { severity: warning, cluster: c1, instance: h2, job: integrations/node_exporter, device: /dev/mapper/vg-audit, fstype: xfs, mountpoint: /var/log/audit }
+            exp_annotations: { summary: "Less than 55 % of the audit log filesystem is free." }
+          - exp_labels: { severity: critical, cluster: c1, instance: h2, job: integrations/node_exporter, device: /dev/mapper/vg-audit, fstype: xfs, mountpoint: /var/log/audit }
+            exp_annotations: { summary: "Less than 50 % of the audit log filesystem is free." }

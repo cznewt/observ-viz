@@ -47,6 +47,12 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       minNodes: 3,
       heapRatio: 0.9,
       diskAvailableRatio: 0.15,
+      // ElasticsearchSnapshotTooOld: hours since the newest successful snapshot
+      // (a daily snapshot plus slack); needs the exporter's snapshot collector
+      snapshotMaxAgeHours: 26,
+      // ElasticsearchUnassignedShards: how long shards may stay unassigned
+      // (recoveries after a node restart assign them again)
+      unassignedShardsFor: '30m',
     } + config;
 
     local rs = if cfg.ruleSelector != '' then '{' + cfg.ruleSelector + '}' else '';
@@ -161,13 +167,18 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       },
     ], [
       alert.rule.group('elasticsearch', [
+        // Two ways down: the exporter answers but its health query fails
+        // (elasticsearch_cluster_health_up 0 - the only signal when the exporter
+        // runs inside Alloy, whose `up` stays 1), or the exporter's own target is
+        // down.
         alert.rule.new(
           'ElasticsearchDown',
-          (import 'libs/common-lib/alert/rule.libsonnet').targetDown('elasticsearch_cluster_health_number_of_nodes', cfg.ruleSelector),
+          '(elasticsearch_cluster_health_up' + rs + ' == 0) or ('
+          + (import 'libs/common-lib/alert/rule.libsonnet').targetDown('elasticsearch_cluster_health_number_of_nodes', cfg.ruleSelector) + ')',
           '5m',
           'critical',
           {},
-          { summary: 'The Elasticsearch exporter is down.', description: 'elasticsearch_exporter {{ $labels.instance }} has disappeared from target discovery - Elasticsearch is not monitored.' }
+          { summary: 'Elasticsearch or its exporter is down.', description: 'Elasticsearch behind {{ $labels.instance }} does not answer the exporter\'s health query, or the exporter itself is down - Elasticsearch is not monitored.' }
         ),
         alert.rule.new(
           'ElasticsearchClusterRed',
@@ -216,6 +227,22 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           'warning',
           {},
           { summary: 'Elasticsearch rejects work.', description: 'Node {{ $labels.name }} rejects {{ $labels.type }} tasks - that thread pool and its queue are full.' }
+        ),
+        alert.rule.new(
+          'ElasticsearchSnapshotTooOld',
+          '(time() - elasticsearch_snapshot_stats_latest_snapshot_timestamp_seconds%(rs)s) / 3600 > %(h)s' % { rs: rs, h: cfg.snapshotMaxAgeHours },
+          '15m',
+          'warning',
+          {},
+          { summary: 'The newest successful Elasticsearch snapshot is older than %s hours.' % cfg.snapshotMaxAgeHours, description: 'The newest snapshot in repository {{ $labels.repository }} is {{ printf "%.0f" $value }} hours old - check the snapshot policy and the repository.' }
+        ),
+        alert.rule.new(
+          'ElasticsearchUnassignedShards',
+          'elasticsearch_cluster_health_unassigned_shards' + rs + ' > 0',
+          cfg.unassignedShardsFor,
+          'warning',
+          {},
+          { summary: 'Elasticsearch has shards that aren\'t assigned to a node.', description: 'Elasticsearch in {{ $labels.cluster }} has {{ $value }} unassigned shards - the allocation explain API says why.' }
         ),
       ]),
     ]),

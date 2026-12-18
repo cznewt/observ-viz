@@ -1,0 +1,27 @@
+# promtool tests of the pack's alerts, run by tests/test_lib_alerts.py: it renders the
+# pack's rules, keeps only each alert's summary, and runs promtool test rules on them.
+# Ported from the tested proposals in which they were specified (alerts behind Grafana
+# Alloy's exporters); series are labelled the way Alloy's integrations label them.
+rule_files:
+  - rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: mongodb primary
+    interval: 1m
+    input_series:
+      # m1 sees only a SECONDARY (itself) in rs0; m2 sees a PRIMARY in rs1
+      - series: 'mongodb_rs_myState{cluster="c1", instance="m1", job="mongodb", rs_nm="rs0", rs_state="2"}'
+        values: '2x30'
+      - series: 'mongodb_rs_members_state{cluster="c1", instance="m1", job="mongodb", rs_nm="rs0", member_idx="m1:27017", member_state="SECONDARY"}'
+        values: '2x30'
+      - series: 'mongodb_rs_myState{cluster="c1", instance="m2", job="mongodb", rs_nm="rs1", rs_state="1"}'
+        values: '1x30'
+      - series: 'mongodb_rs_members_state{cluster="c1", instance="m2", job="mongodb", rs_nm="rs1", member_idx="m2:27017", member_state="PRIMARY"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: MongodbReplicaSetWithoutPrimary
+        exp_alerts:
+          - exp_labels: { severity: critical, cluster: c1, instance: m1, rs_nm: rs0 }
+            exp_annotations: { summary: "A MongoDB replica set has no PRIMARY." }

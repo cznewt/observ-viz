@@ -60,6 +60,11 @@ ceph-alerts:
 cloudstack-alerts:
     python3 tests/test_cloudstack_alerts.py
 
+# the host, database and collector packs' alerts and their promtool tests, and the
+# alloyEmbedded switches (needs promtool on PATH, or PROMTOOL; skipped without it)
+lib-alerts:
+    python3 tests/test_lib_alerts.py
+
 # regenerate docs/panels.md from the chart definitions
 docs-panels:
     python3 scripts/gen-panel-docs.py
@@ -108,7 +113,7 @@ docs-boards:
     python3 scripts/gen-lib-doc.py
 
 # full local test suite
-test: compile packs panels schema vars sentry overview-map ceph-alerts cloudstack-alerts gen-check
+test: compile packs panels schema vars sentry overview-map ceph-alerts cloudstack-alerts lib-alerts gen-check
 
 # format all jsonnet (docker)
 fmt:

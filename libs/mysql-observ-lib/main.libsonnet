@@ -22,6 +22,12 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
       varMetric: 'mysql_up',
       // static label filter for the alerting/recording rules (no dashboard vars).
       ruleSelector: '',
+      // MysqlConnectionsNearLimit: share of max_connections (warning / critical)
+      connectionsWarningRatio: 0.8,
+      connectionsCriticalRatio: 0.9,
+      // MysqlReplicationLag: seconds behind the source (warning / critical)
+      replicationLagWarningSeconds: 300,
+      replicationLagCriticalSeconds: 900,
       docTabs: true,  // add Signals + Runbooks reference tabs (built from this pack)
       // deploy target: Components / Database (nested Grafana folders; loader creates both).
       // the shared tabbed board: Overview + a tab per signal group
@@ -116,6 +122,113 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           'warning',
           {},
           { summary: 'MySQL on {{ $labels.instance }} has more than 200 connected threads.' }
+        ),
+        // --- connections, as a share of max_connections ---
+        alert.rule.new(
+          'MysqlConnectionsNearLimit',
+          'mysql_global_status_threads_connected%(rb)s / mysql_global_variables_max_connections%(rb)s > %(t)s' % { rb: rsBrace, t: cfg.connectionsWarningRatio },
+          '15m',
+          'warning',
+          {},
+          {
+            summary: 'MySQL uses more than %s %% of max_connections.' % std.round(cfg.connectionsWarningRatio * 100),
+            description: 'MySQL on {{ $labels.instance }} uses {{ $value | humanizePercentage }} of max_connections; at the limit it refuses new clients.',
+          }
+        ),
+        alert.rule.new(
+          'MysqlConnectionsNearLimit',
+          'mysql_global_status_threads_connected%(rb)s / mysql_global_variables_max_connections%(rb)s > %(t)s' % { rb: rsBrace, t: cfg.connectionsCriticalRatio },
+          '15m',
+          'critical',
+          {},
+          {
+            summary: 'MySQL uses more than %s %% of max_connections.' % std.round(cfg.connectionsCriticalRatio * 100),
+            description: 'MySQL on {{ $labels.instance }} uses {{ $value | humanizePercentage }} of max_connections; at the limit it refuses new clients.',
+          }
+        ),
+        // --- replication: MariaDB and MySQL up to 8.0 report slave_*, MySQL 8.4's
+        // SHOW REPLICA STATUS replica_* ---
+        alert.rule.new(
+          'MysqlReplicationNotRunning',
+          |||
+            mysql_slave_status_slave_io_running%(rb)s == 0 or mysql_slave_status_slave_sql_running%(rb)s == 0
+            or mysql_slave_status_replica_io_running%(rb)s == 0 or mysql_slave_status_replica_sql_running%(rb)s == 0
+          ||| % { rb: rsBrace },
+          '5m',
+          'critical',
+          {},
+          {
+            summary: 'A MySQL replica\'s IO or SQL thread isn\'t running.',
+            description: 'Replication on {{ $labels.instance }} is stopped: the replica no longer follows its source.',
+          }
+        ),
+        alert.rule.new(
+          'MysqlReplicationLag',
+          'mysql_slave_status_seconds_behind_master%(rb)s > %(t)s or mysql_slave_status_seconds_behind_source%(rb)s > %(t)s' % { rb: rsBrace, t: cfg.replicationLagWarningSeconds },
+          '15m',
+          'warning',
+          {},
+          {
+            summary: 'A MySQL replica is more than %s minutes behind.' % std.round(cfg.replicationLagWarningSeconds / 60),
+            description: 'The replica on {{ $labels.instance }} is {{ $value | humanizeDuration }} behind its source.',
+          }
+        ),
+        alert.rule.new(
+          'MysqlReplicationLag',
+          'mysql_slave_status_seconds_behind_master%(rb)s > %(t)s or mysql_slave_status_seconds_behind_source%(rb)s > %(t)s' % { rb: rsBrace, t: cfg.replicationLagCriticalSeconds },
+          '15m',
+          'critical',
+          {},
+          {
+            summary: 'A MySQL replica is more than %s minutes behind.' % std.round(cfg.replicationLagCriticalSeconds / 60),
+            description: 'The replica on {{ $labels.instance }} is {{ $value | humanizeDuration }} behind its source.',
+          }
+        ),
+        // --- Galera: wsrep cluster Primary (the exporter turns Primary into 1),
+        // node ready and Synced (local_state 4), cluster size ---
+        alert.rule.new(
+          'MysqlGaleraNotPrimary',
+          'mysql_global_status_wsrep_cluster_status' + rsBrace + ' != 1',
+          '5m',
+          'critical',
+          {},
+          {
+            summary: 'A Galera node isn\'t part of the Primary component.',
+            description: '{{ $labels.instance }} is in a non-Primary or disconnected component: it refuses writes (a split or a lost quorum).',
+          }
+        ),
+        alert.rule.new(
+          'MysqlGaleraNotReady',
+          'mysql_global_status_wsrep_ready' + rsBrace + ' != 1',
+          '5m',
+          'critical',
+          {},
+          {
+            summary: 'A Galera node doesn\'t accept queries.',
+            description: 'wsrep_ready is OFF on {{ $labels.instance }}: it answers no queries.',
+          }
+        ),
+        alert.rule.new(
+          'MysqlGaleraNotSynced',
+          'mysql_global_status_wsrep_local_state' + rsBrace + ' != 4',
+          '15m',
+          'warning',
+          {},
+          {
+            summary: 'A Galera node isn\'t Synced.',
+            description: '{{ $labels.instance }} is in wsrep state {{ $value }} (1 joining, 2 donor, 3 joined, 4 synced) for 15 minutes.',
+          }
+        ),
+        alert.rule.new(
+          'MysqlGaleraClusterShrank',
+          'mysql_global_status_wsrep_cluster_size%(rb)s < max_over_time(mysql_global_status_wsrep_cluster_size%(rb)s[1d])' % { rb: rsBrace },
+          '15m',
+          'warning',
+          {},
+          {
+            summary: 'The Galera cluster has fewer nodes than during the past day.',
+            description: '{{ $labels.instance }} sees {{ $value }} nodes in its cluster, fewer than during the past day.',
+          }
         ),
       ]),
     ], [

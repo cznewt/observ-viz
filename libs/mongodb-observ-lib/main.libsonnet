@@ -231,6 +231,20 @@ local signal = import 'libs/common-lib/signal/main.libsonnet';
           {},
           { summary: 'MongoDB runs out of connections.', description: '{{ $labels.instance }} uses {{ $value | humanizePercentage }} of its connection limit.' }
         ),
+        // every member reports the states it sees; a set none of whose members
+        // sees a PRIMARY takes no writes
+        alert.rule.new(
+          'MongodbReplicaSetWithoutPrimary',
+          |||
+            group by (cluster, instance, rs_nm) (mongodb_rs_myState%(rs)s)
+            unless on (cluster, instance, rs_nm)
+            group by (cluster, instance, rs_nm) (mongodb_rs_members_state{member_state="PRIMARY"%(rc)s})
+          ||| % { rs: rs, rc: rsComma },
+          '5m',
+          'critical',
+          {},
+          { summary: 'A MongoDB replica set has no PRIMARY.', description: '{{ $labels.instance }} sees no PRIMARY in replica set {{ $labels.rs_nm }}: the set takes no writes.' }
+        ),
       ]),
     ], [], [
       {
